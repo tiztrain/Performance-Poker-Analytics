@@ -100,7 +100,7 @@ Hero: shows [Kh 7c] (Two Pair)
 Hero collected 1,200 from pot`,
     );
     expect(moreFlagsForHand(h).missedValue).toEqual([
-      { handId: '900000000060', street: 'river', kind: 'checked', pot: 1200 },
+      { handId: '900000000060', street: 'river', index: 0, kind: 'checked', pot: 1200 },
     ]);
   });
 
@@ -122,8 +122,12 @@ Hero: bets 200
 c1c10001: calls 200`,
     );
     const f = moreFlagsForHand(h);
-    expect(f.missedValue).toEqual([{ handId: '900000000061', street: 'river', kind: 'small', pot: 1200, pct: 17 }]);
-    expect(f.sizing).toEqual([{ handId: '900000000061', street: 'river', size: 200, pct: 17, kind: 'small' }]);
+    expect(f.missedValue).toEqual([
+      { handId: '900000000061', street: 'river', index: 0, kind: 'small', pot: 1200, pct: 17 },
+    ]);
+    expect(f.sizing).toEqual([
+      { handId: '900000000061', street: 'river', index: 0, size: 200, pct: 17, kind: 'small' },
+    ]);
   });
 
   it('flags raise-fold and a committed fold', () => {
@@ -138,7 +142,9 @@ c1c10001: raises 5,000 to 7,500
 Hero: folds`,
     );
     const f = moreFlagsForHand(h);
-    expect(f.raiseFolds).toEqual([{ handId: '900000000062', street: 'preflop', invested: 2500, pctStack: 25 }]);
+    expect(f.raiseFolds).toEqual([
+      { handId: '900000000062', street: 'preflop', index: 6, invested: 2500, pctStack: 25 },
+    ]);
     expect(f.committedFolds).toEqual([]); // 25% is under a third
     const deeper = hand(
       '900000000063',
@@ -150,7 +156,7 @@ c1c10001: raises 6,000 to 10,000
 Hero: folds`,
     );
     expect(moreFlagsForHand(deeper).committedFolds).toEqual([
-      { handId: '900000000063', street: 'preflop', invested: 4000, pctStack: 40 },
+      { handId: '900000000063', street: 'preflop', index: 6, invested: 4000, pctStack: 40 },
     ]);
   });
 

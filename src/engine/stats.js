@@ -42,7 +42,8 @@ export function computeStats(hands) {
 
     const raises = h.streets.preflop.filter(a => a.action === 'raise');
 
-    if (raises.length >= 1 && raises[0].player !== 'Hero') {
+    // An all-in open can only be called or folded, so it isn't a chance to 3-bet.
+    if (raises.length >= 1 && raises[0].player !== 'Hero' && !raises[0].allin) {
       const openIdx = h.streets.preflop.indexOf(raises[0]);
       const heroRaiseAfterOpen = h.streets.preflop.find(
         (a, i) => a.player === 'Hero' && a.action === 'raise' && i > openIdx,
@@ -52,7 +53,12 @@ export function computeStats(hands) {
       );
       s.threeBetOpps++;
       if (heroRaiseAfterOpen) s.threeBets++;
-      else if (heroCallAfterOpen) s.threeBetOppsMissed.push({ handId: h.id });
+      else if (heroCallAfterOpen)
+        s.threeBetOppsMissed.push({
+          handId: h.id,
+          street: 'preflop',
+          index: h.streets.preflop.indexOf(heroCallAfterOpen),
+        });
     }
 
     if (raises.length >= 1 && raises[0].player === 'Hero') {
@@ -116,7 +122,7 @@ export function computeStats(hands) {
     }
 
     ['preflop', 'flop', 'turn', 'river'].forEach(street => {
-      h.streets[street].forEach(a => {
+      h.streets[street].forEach((a, index) => {
         if (a.player === 'Hero' && a.action === 'call') {
           const potAfterCall = a.potBefore + a.amount;
           const equityNeeded = a.amount / potAfterCall;
@@ -124,6 +130,7 @@ export function computeStats(hands) {
             s.bigCalls.push({
               handId: h.id,
               street,
+              index,
               callAmount: a.amount,
               potBefore: a.potBefore,
               equityNeeded: (equityNeeded * 100).toFixed(1),
@@ -152,6 +159,7 @@ export function computeStats(hands) {
                 s.weakContinues.push({
                   handId: h.id,
                   street,
+                  index,
                   handClass: ev.name,
                   callAmount: a.amount,
                   potBefore: a.potBefore,
@@ -167,6 +175,7 @@ export function computeStats(hands) {
             s.cheapFolds.push({
               handId: h.id,
               street,
+              index,
               toCall: a.toCall,
               potBefore: a.potBefore,
               equityNeeded: (equityNeeded * 100).toFixed(1),
