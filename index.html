@@ -975,6 +975,45 @@
       .stat-card.leak .value {
         color: var(--accent-red);
       }
+      .stat-card[data-stat-info] {
+        cursor: pointer;
+      }
+      .stat-card[data-stat-info]:hover,
+      .stat-card.selected {
+        border-color: var(--accent-gold);
+      }
+      .stat-card[data-stat-info]:focus-visible {
+        outline: 2px solid var(--accent-gold);
+        outline-offset: 2px;
+      }
+      .stat-info-mark {
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        line-height: 13px;
+        border-radius: 50%;
+        border: 1px solid var(--text-faint);
+        text-align: center;
+        font-size: 9px;
+        margin-left: 3px;
+        vertical-align: 1px;
+      }
+      .stat-help {
+        margin-top: 10px;
+        padding: 12px 14px;
+        background: var(--bg-panel-2);
+        border: 1px solid var(--accent-gold);
+        border-radius: 6px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .stat-help-name {
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .stat-help p {
+        margin: 4px 0 0;
+      }
 
       .empty-state {
         text-align: center;

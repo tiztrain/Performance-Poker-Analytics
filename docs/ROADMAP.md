@@ -333,3 +333,6 @@ Choices made while building without the owner present. Each can be changed; say 
   "reduce motion" turned on) until the saved history is shown. Play quality runs on a background worker
   (`src/workers/quality.worker.js`), which parses each hand from its saved text, so the page stays usable; browsers
   without workers fall back to working on the page.
+- **Stat descriptions and 3-bet defense:** 3-bet defense was removed (it was just 100% minus fold to 3-bet, so it
+  repeated that card). Targets you had saved for it are ignored. Clicking a stat card opens its description under the
+  grid, one at a time per panel, rather than a pop-up over the cards, so it reads well on a phone.

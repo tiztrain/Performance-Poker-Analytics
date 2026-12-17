@@ -182,7 +182,6 @@ export function computeStats(hands) {
   function pct(n, d) {
     return d > 0 ? ((n / d) * 100).toFixed(1) : null;
   }
-  const threeBetDefended = s.facedThreeBetOpps - s.foldedToThreeBet;
 
   return {
     hands: s.hands,
@@ -190,7 +189,6 @@ export function computeStats(hands) {
     pfr: pct(s.pfr, s.hands),
     threeBet: pct(s.threeBets, s.threeBetOpps),
     foldToThreeBet: pct(s.foldedToThreeBet, s.facedThreeBetOpps),
-    threeBetDefense: pct(threeBetDefended, s.facedThreeBetOpps),
     cbet: pct(s.cbets, s.cbetOpps),
     foldToCbet: pct(s.foldedToCbet, s.facedCbetOpps),
     checkRaise: pct(s.checkRaises, s.checkRaiseOpps),
@@ -205,7 +203,6 @@ export function computeStats(hands) {
       pfr: [s.pfr, s.hands],
       threeBet: [s.threeBets, s.threeBetOpps],
       foldToThreeBet: [s.foldedToThreeBet, s.facedThreeBetOpps],
-      threeBetDefense: [threeBetDefended, s.facedThreeBetOpps],
       cbet: [s.cbets, s.cbetOpps],
       foldToCbet: [s.foldedToCbet, s.facedCbetOpps],
       checkRaise: [s.checkRaises, s.checkRaiseOpps],
