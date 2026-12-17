@@ -14,7 +14,7 @@
 // stack per 100 hands, split by stage. Lower is better. All estimates: see docs/ROADMAP.md
 // section 9.
 
-import { equityVsCombos, villainCombos } from './rangeModel.js';
+import { equityAt } from './rangeModel.js';
 import { effectiveStackBB } from './breakdowns.js';
 import { analyseBets, spotQuality } from './bluffs.js';
 import { buildRanges } from './rangeModel.js';
@@ -32,13 +32,6 @@ export function stageFor(hand) {
   const eff = effectiveStackBB(hand);
   if (eff === null) return null;
   return STAGES.find(s => eff >= s.min).id;
-}
-
-function boardThrough(hand, street) {
-  if (street === 'preflop') return [];
-  if (street === 'flop') return hand.board.flop;
-  if (street === 'turn') return [...hand.board.flop, hand.board.turn];
-  return [...hand.board.flop, hand.board.turn, hand.board.river];
 }
 
 // Mistakes in one hand. `pushFold` is that hand's push/fold check result (or null); `bets` its
@@ -72,9 +65,8 @@ export function mistakesForHand(hand, ranges, { pushFold = null, bets = [], samp
       const toCall = isCall ? a.amount : a.toCall;
       const potAfter = a.potBefore + toCall;
       const need = toCall / potAfter;
-      const board = boardThrough(hand, street);
-      const { combos } = villainCombos(hand, aggressor.player, ranges, street, index, [...board, ...hand.heroCards]);
-      const had = equityVsCombos(hand.heroCards, board, combos, { samples, seed: 31 + index });
+      // Against everyone still in the hand, not only the bettor.
+      const had = equityAt(hand, ranges, street, index, { samples, seed: 31 + index }).equity;
       if (had === null) return;
       if (isCall && had < need) {
         out.push({
@@ -149,7 +141,7 @@ export function scoreHands(hands, mistakesById) {
 
 // Saved results are labelled with this version, so they're worked out again when the scoring
 // changes (bump QUALITY_VERSION) or the player edits their ranges (the settings are part of it).
-export const QUALITY_VERSION = 2; // 2: open charts follow players still to act
+export const QUALITY_VERSION = 3; // 2: open charts follow players still to act; 3: multiway equity
 export function qualityCacheVersion(rangeSettings) {
   const text = JSON.stringify(rangeSettings || {});
   let h = 0;

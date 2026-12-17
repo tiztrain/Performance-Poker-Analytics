@@ -257,34 +257,137 @@ export function equityVsCombos(heroCards, board, combos, { samples = 3000, seed 
   return win / samples;
 }
 
-// Hero's estimated equity at each Hero call, against the player whose bet or raise was called.
-// Returns [{ street, index, villain, need, equity, rangeKey, combos }].
+// The opponents still in the hand just before action `index` on `street`. After the flop that is
+// everyone who hasn't folded. Before it, only those who have acted voluntarily (opened, limped,
+// called, raised or checked the big blind): players still to act behind haven't picked a range yet.
+export function opponentsAt(hand, street, index) {
+  const folded = new Set();
+  const acted = new Set();
+  for (const st of ['preflop', 'flop', 'turn', 'river']) {
+    const acts = hand.streets[st];
+    const upto = st === street ? index : acts.length;
+    for (let i = 0; i < upto; i++) {
+      if (acts[i].action === 'fold') folded.add(acts[i].player);
+      else if (acts[i].action !== 'post') acted.add(acts[i].player);
+    }
+    if (st === street) break;
+  }
+  return hand.seats
+    .map(s => s.name)
+    .filter(n => n !== 'Hero' && !folded.has(n) && (street !== 'preflop' || acted.has(n)));
+}
+
+// Hero's equity against several opponents at once, each with their own weighted combos: Hero's
+// average share of the pot over random deals (Monte Carlo sampling). Hero wins only by beating
+// every opponent; a tie for best splits the pot. With one opponent this is equityVsCombos.
+// Seeded, so a hand always gives the same estimate.
+export function equityVsOpponents(heroCards, board, combosList, { samples = 3000, seed = 1 } = {}) {
+  const lists = combosList.filter(c => c.length);
+  if (!lists.length) return null;
+  if (lists.length === 1) return equityVsCombos(heroCards, board, lists[0], { samples, seed });
+  const rand = seededRandom(seed);
+  const cums = lists.map(list => {
+    let acc = 0;
+    return list.map(c => (acc += c.w));
+  });
+  const pick = k => {
+    const cum = cums[k];
+    const x = rand() * cum[cum.length - 1];
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    return lists[k][lo].cards;
+  };
+  const deck = [];
+  for (const r of '23456789TJQKA') for (const s of 'shdc') deck.push(r + s);
+  const hero = heroCards.map(parseCard);
+  const boardP = board.map(parseCard);
+  let share = 0;
+  let dealt = 0;
+  for (let n = 0; n < samples; n++) {
+    const used = new Set([...heroCards, ...board]);
+    const holdings = [];
+    for (let k = 0; k < lists.length; k++) {
+      // Two opponents can't hold the same card: redraw a clashing holding a few times.
+      let cards = null;
+      for (let tries = 0; tries < 20 && !cards; tries++) {
+        const c = pick(k);
+        if (!used.has(c[0]) && !used.has(c[1])) cards = c;
+      }
+      if (!cards) break;
+      used.add(cards[0]);
+      used.add(cards[1]);
+      holdings.push(cards.map(parseCard));
+    }
+    if (holdings.length < lists.length) continue; // no clash-free deal this time: skip it
+    const full = [...boardP];
+    while (full.length < 5) {
+      const c = deck[Math.floor(rand() * 52)];
+      if (!used.has(c)) {
+        used.add(c);
+        full.push(parseCard(c));
+      }
+    }
+    const hv = eval7([...hero, ...full]);
+    let lost = false;
+    let tied = 1;
+    for (const v of holdings) {
+      const vv = eval7([...v, ...full]);
+      if (vv > hv) {
+        lost = true;
+        break;
+      }
+      if (vv === hv) tied++;
+    }
+    if (!lost) share += 1 / tied;
+    dealt++;
+  }
+  return dealt ? share / dealt : null;
+}
+
+// Hero's estimated equity just before Hero's action `index` on `street`, against every opponent
+// still in the hand (one range would overstate Hero's chances in a three-way pot). Also names the
+// player whose bet Hero faces (null if none), with their range key and number of combos, for display.
+export function equityAt(hand, ranges, street, index, { samples = 3000, seed = 1 } = {}) {
+  const acts = hand.streets[street];
+  const aggressor = [...acts.slice(0, index)]
+    .reverse()
+    .find(x => x.player !== 'Hero' && (x.action === 'raise' || x.action === 'bet'));
+  const board = street === 'preflop' ? [] : boardThrough(hand, street);
+  const dead = [...board, ...hand.heroCards];
+  const names = opponentsAt(hand, street, index);
+  if (aggressor && !names.includes(aggressor.player)) names.push(aggressor.player);
+  const per = names.map(name => ({ name, ...villainCombos(hand, name, ranges, street, index, dead) }));
+  const main = (aggressor && per.find(p => p.name === aggressor.player)) || per[0] || null;
+  return {
+    equity: equityVsOpponents(
+      hand.heroCards,
+      board,
+      per.map(p => p.combos),
+      { samples, seed },
+    ),
+    opponents: per.length,
+    villain: aggressor ? aggressor.player : null,
+    rangeKey: main ? main.key : null,
+    combos: main ? main.combos.length : 0,
+  };
+}
+
+// Hero's estimated equity at each Hero call of a bet or raise, against every opponent still in the
+// hand. Returns [{ street, index, villain, opponents, need, equity, rangeKey, combos }].
 export function callEquities(hand, ranges, { samples = 3000 } = {}) {
   if (!hand.heroCards) return [];
   const out = [];
   ['preflop', 'flop', 'turn', 'river'].forEach(street => {
-    const acts = hand.streets[street];
-    acts.forEach((a, index) => {
+    hand.streets[street].forEach((a, index) => {
       if (a.player !== 'Hero' || a.action !== 'call') return;
-      const aggressor = [...acts.slice(0, index)]
-        .reverse()
-        .find(x => x.player !== 'Hero' && (x.action === 'raise' || x.action === 'bet'));
-      if (!aggressor) return; // a limp: no bet to measure against
-      const board = street === 'preflop' ? [] : boardThrough(hand, street);
-      const { key, combos } = villainCombos(hand, aggressor.player, ranges, street, index, [
-        ...board,
-        ...hand.heroCards,
-      ]);
-      const equity = equityVsCombos(hand.heroCards, board, combos, { samples, seed: index + 7 * street.length });
-      out.push({
-        street,
-        index,
-        villain: aggressor.player,
-        need: a.amount / (a.potBefore + a.amount),
-        equity,
-        rangeKey: key,
-        combos: combos.length,
-      });
+      const r = equityAt(hand, ranges, street, index, { samples, seed: index + 7 * street.length });
+      if (!r.villain) return; // a limp: no bet to measure against
+      out.push({ street, index, need: a.amount / (a.potBefore + a.amount), ...r });
     });
   });
   return out;

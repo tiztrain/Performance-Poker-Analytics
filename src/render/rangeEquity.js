@@ -58,10 +58,16 @@ export async function fillRangeEquity(detailEl, hand) {
       return;
     }
     const pct = Math.round(r.equity * 100);
-    slot.textContent = '· you had ~' + pct + '% vs their estimated range';
+    const multi = r.opponents > 1;
+    slot.textContent =
+      '· you had ~' + pct + '% vs ' + (multi ? r.opponents + ' opponents’ estimated ranges' : 'their estimated range');
     slot.classList.add(r.equity >= r.need ? 'good' : 'leak');
     slot.title =
-      'Estimate: villain’s range from their actions (' +
+      'Estimate: ' +
+      (multi
+        ? 'your share of the pot against all ' + r.opponents + ' players still in. The bettor’s range'
+        : 'villain’s range') +
+      ' comes from their actions (' +
       (r.rangeKey || 'any two cards') +
       ', ' +
       r.combos +

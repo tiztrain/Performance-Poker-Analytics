@@ -54,9 +54,14 @@ describe('review queue', () => {
     const types = reasons.map(r => r.type);
     expect(types).toContain('bigCall'); // river call of 5,000 into 7,000: needs 5,000 / 12,000 = 41.7%
     expect(types).toContain('weakContinue');
-    expect(types).toContain('missed3b');
+    expect(types).not.toContain('missed3b'); // 98o is a call or fold, not a 3-bet
     const weak = reasons.find(r => r.type === 'weakContinue' && r.street === 'river');
     expect(weak.stake).toBe(25); // 5,000 / 200
+  });
+
+  it('flags a missed 3-bet with a hand worth 3-betting', () => {
+    const aq = parseHand(BIG_CALL.replace('Dealt to Hero [9c 8d]', 'Dealt to Hero [Ac Qd]'));
+    expect(reasonsForHand(aq, computeStats([aq]).raw).map(r => r.type)).toContain('missed3b');
   });
 
   it('ranks by stake × weight', () => {

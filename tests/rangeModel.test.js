@@ -7,6 +7,8 @@ import {
   callEquities,
   createRangeStore,
   equityVsCombos,
+  equityVsOpponents,
+  opponentsAt,
   openKeyFor,
   playersBehind,
   preflopRangeKey,
@@ -16,6 +18,7 @@ import {
 import { ALL_CELLS, combosForCell } from '../src/engine/rangeGrid.js';
 import { parseAll, parseHand } from '../src/engine/parser.js';
 import { SAMPLE } from '../src/sample-hand.js';
+import { MULTIWAY } from './fixtures/multiwayHand.js';
 
 const eq = equityLookup(table);
 const ranges = buildRanges(eq);
@@ -147,6 +150,36 @@ describe('equityVsCombos', () => {
     expect(aa).toBeGreaterThan(0.8);
     expect(aa).toBeLessThan(0.89);
     expect(equityVsCombos(['7d', '2c'], [], combosOf(ranges.open_UTG, ['7d', '2c']))).toBeLessThan(0.3);
+  });
+});
+
+describe('multiway equity', () => {
+  it('splits ties and needs to beat everyone', () => {
+    const board = ['Ah', 'Kh', 'Qh', 'Jh', 'Th'];
+    const nine = [{ cards: ['9s', '9c'], w: 1 }];
+    expect(equityVsOpponents(['3d', '4d'], board, [nine, [{ cards: ['2s', '2c'], w: 1 }]])).toBeCloseTo(1 / 3, 10);
+    const aa = equityVsOpponents(['Ah', 'As'], [], [combosOf(ranges.open_BTN, ['Ah', 'As'])]);
+    const aa3 = equityVsOpponents(
+      ['Ah', 'As'],
+      [],
+      [combosOf(ranges.open_BTN, ['Ah', 'As']), combosOf(ranges.open_BTN, ['Ah', 'As'])],
+    );
+    expect(aa3).toBeLessThan(aa - 0.1); // aces win less often against two hands than one
+  });
+
+  it('lists the opponents still in the hand', () => {
+    const hand = parseHand(MULTIWAY);
+    expect(opponentsAt(hand, 'preflop', 4)).toEqual(['d0d00003']); // the big blind hasn't acted yet
+    expect(opponentsAt(hand, 'turn', 2)).toEqual(['d0d00002', 'd0d00003']);
+  });
+
+  it('measures a three-way call against both players, not only the bettor', () => {
+    const hand = parseHand(MULTIWAY);
+    const turn = callEquities(hand, ranges).find(r => r.street === 'turn');
+    expect(turn).toMatchObject({ villain: 'd0d00002', opponents: 2 });
+    const board = [...hand.board.flop, hand.board.turn];
+    const { combos } = villainCombos(hand, 'd0d00002', ranges, 'turn', 2, [...board, ...hand.heroCards]);
+    expect(turn.equity).toBeLessThan(equityVsCombos(hand.heroCards, board, combos) - 0.05);
   });
 });
 
