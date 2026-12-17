@@ -17,6 +17,7 @@ import { createRangesController } from './rangesView.js';
 import { createBluffsController } from './bluffsView.js';
 import { createQualityController } from './qualityView.js';
 import { createTrendsController } from './trendsView.js';
+import { createJournalController } from './journalView.js';
 import { bindTargetEditors, targetsPageHtml } from './statGrid.js';
 
 export function renderResults(allHands) {
@@ -35,6 +36,7 @@ export function renderResults(allHands) {
   const bluffs = createBluffsController(allHands);
   const quality = createQualityController(allHands);
   const trends = createTrendsController(allHands, { quality, allIns });
+  const journal = createJournalController(allHands, { quality, allIns });
 
   // Tournament selection persists by the group's unique key (name+tournamentId, not
   // name alone - recurring tournaments reuse the same display name every occurrence)
@@ -78,6 +80,7 @@ export function renderResults(allHands) {
         ['allin', 'All-in EV (' + allIns.spotCount + ')'],
         ['quality', 'Play quality'],
         ['trends', 'Trends'],
+        ['journal', 'Day journal'],
       ];
     }
     if (group === 'study') {
@@ -262,6 +265,12 @@ export function renderResults(allHands) {
     if (activeView === 'targets') {
       container.innerHTML = viewToggleHtml() + '<div id="targets-mount">' + targetsPageHtml() + '</div>';
       bindTargetEditors(document.getElementById('targets-mount'));
+      bindBars();
+      return;
+    }
+    if (activeView === 'journal') {
+      container.innerHTML = viewToggleHtml() + '<div id="journal-mount"></div>';
+      journal.render(document.getElementById('journal-mount'));
       bindBars();
       return;
     }

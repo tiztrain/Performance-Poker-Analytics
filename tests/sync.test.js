@@ -55,6 +55,15 @@ describe('mergeSnapshots', () => {
     expect(merged).toEqual({ B: { places: [3] }, C: { places: [4] }, D: { places: [5] } });
   });
 
+  it('merges the day journal per day', () => {
+    const local = JSON.stringify({ '2026/12/01': { play: 'good', tags: [] } });
+    const remote = JSON.stringify({ '2026/12/02': { play: 'poor', tags: ['Tired'] } });
+    const merged = JSON.parse(
+      mergeSnapshots({ 'dayJournal.v1': local }, { 'dayJournal.v1': remote }, {})['dayJournal.v1'],
+    );
+    expect(Object.keys(merged).sort()).toEqual(['2026/12/01', '2026/12/02']);
+  });
+
   it('reads only the synced keys from storage', () => {
     const data = { 'statTargets.v1': '{}', 'auth.tokens': 'secret', 'reviewQueue.v1': '{}' };
     const storage = { getItem: k => (k in data ? data[k] : null) };
