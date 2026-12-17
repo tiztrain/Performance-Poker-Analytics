@@ -372,3 +372,14 @@ Choices made while building without the owner present. Each can be changed; say 
   - _Missed 3-bet flag._ Only hands worth 3-betting are flagged: value hands 99+, AK, AQ, AJs, ATs, KQs, KJs and the
     usual bluffs A5s-A2s, KTs, K9s. Calling with anything else (T6s, small pairs, KQo) is a normal call or fold. The 3-bet
     stat itself still counts every chance.
+- **Flag accuracy, second reviewed hand (K6 on a three-spade board, three-way):**
+  - _Bets into several players are stronger._ A bet or raise into two or more opponents now keeps fewer weak hands
+    in the bettor's estimated range (top pair 70%, weaker pairs and nothing 40%, draws 70%, strong hands all), on top
+    of the usual narrowing. In the reviewed hand the flop and turn estimates fell to about 19%, below the price.
+  - _Cheap river folds._ Not flagged when the river is the third or later card of its suit on the board, or puts three
+    board cards within a straight's span, and Hero doesn't have that straight or flush. The river wording now asks
+    whether they could have been bluffing often enough, not about outs.
+  - _New "weak top pair" flag._ A postflop call with top pair and a kicker below a ten, when two or more opponents are
+    still in or the board has three of a suit Hero doesn't hold. Being out of position isn't checked yet.
+  - _Not flagged:_ the preflop small-blind flat call. The review said K6s there is a fold; a "small blind flat"
+    flag would need its own rule for which hands to fold, left for later.

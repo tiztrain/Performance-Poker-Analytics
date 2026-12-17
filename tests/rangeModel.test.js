@@ -19,6 +19,7 @@ import { ALL_CELLS, combosForCell } from '../src/engine/rangeGrid.js';
 import { parseAll, parseHand } from '../src/engine/parser.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
+import { DOMINATED } from './fixtures/dominatedHand.js';
 
 const eq = equityLookup(table);
 const ranges = buildRanges(eq);
@@ -180,6 +181,17 @@ describe('multiway equity', () => {
     const board = [...hand.board.flop, hand.board.turn];
     const { combos } = villainCombos(hand, 'd0d00002', ranges, 'turn', 2, [...board, ...hand.heroCards]);
     expect(turn.equity).toBeLessThan(equityVsCombos(hand.heroCards, board, combos) - 0.05);
+  });
+});
+
+describe('bets into several players', () => {
+  it('narrow the bettor towards strong hands, so top pair with a weak kicker falls behind', () => {
+    const hand = parseHand(DOMINATED);
+    const r = callEquities(hand, ranges);
+    const flop = r.find(x => x.street === 'flop');
+    const turn = r.find(x => x.street === 'turn');
+    expect(flop.equity).toBeLessThan(flop.need); // ~19% against 20% needed
+    expect(turn.equity).toBeLessThan(turn.need); // ~19% against 25% needed
   });
 });
 

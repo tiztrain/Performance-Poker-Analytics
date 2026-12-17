@@ -41,6 +41,51 @@ export function roughOuts(heroCards, board, ev) {
   return Math.min(outs, 15);
 }
 
+// Did the river complete the obvious draws? True when the river is the third (or later) card of its
+// suit on the board, or makes three board cards within a straight's span, and Hero's own hand
+// isn't that straight or flush (or better). Folding to a bet then is usually right: few bluffs
+// are left in the bettor's range, so the cheap-fold flag stays quiet.
+export function riverCompletedDraws(heroCards, board) {
+  if (board.length !== 5) return false;
+  const cards = board.map(parseCard);
+  const river = cards[4];
+  const ev = bestHand(heroCards, board);
+  if (ev && ev.category >= 4) return false;
+  const flush = cards.filter(c => c.suit === river.suit).length >= 3;
+  const ranks = new Set(cards.map(c => c.rank));
+  if (ranks.has(14)) ranks.add(1);
+  const riverRanks = river.rank === 14 ? [14, 1] : [river.rank];
+  let straight = false;
+  for (let low = 1; low <= 10 && !straight; low++) {
+    const inSpan = r => r >= low && r <= low + 4;
+    if (!riverRanks.some(inSpan)) continue;
+    let n = 0;
+    for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
+    if (n >= 3) straight = true;
+  }
+  return flush || straight;
+}
+
+// Top pair with a weak kicker that can easily be beaten: one hole card pairs the board's top card,
+// the other is below a ten, and either two or more opponents are still in, or the board has three
+// or more cards of a suit Hero doesn't hold. Returns the kicker's rank, or null.
+export function dominatedTopPair(heroCards, board, opponents) {
+  const ev = bestHand(heroCards, board);
+  if (!ev || ev.category !== 1) return null;
+  const hole = heroCards.map(parseCard);
+  const cards = board.map(parseCard);
+  const top = Math.max(...cards.map(c => c.rank));
+  if (hole[0].rank === hole[1].rank || ev.tiebreak[0] !== top) return null;
+  const kicker = hole.find(c => c.rank !== top);
+  if (!kicker || kicker.rank >= 10 || !hole.some(c => c.rank === top)) return null;
+  const counts = {};
+  cards.forEach(c => (counts[c.suit] = (counts[c.suit] || 0) + 1));
+  const suit = Object.keys(counts).find(x => counts[x] >= 3);
+  const offSuit = !!suit && !hole.some(c => c.suit === suit);
+  if (opponents < 2 && !offSuit) return null;
+  return { kicker: kicker.rank, multiway: opponents >= 2, offSuit };
+}
+
 // Rough equity from outs: about 2.2% per out with one card to come (turn), 4% with two (flop),
 // none on the river.
 const PER_OUT = { flop: 0.04, turn: 0.022, river: 0 };
@@ -50,6 +95,19 @@ export const WEAK_CALL_MARGIN = 0.05;
 // A call that closes the action (nobody left to raise behind) and needs no more than this is too
 // cheap to flag.
 export const CHEAP_CLOSE = 0.2;
+
+// Opponents who haven't folded before action `index` on `street`.
+function opponentsLeft(h, street, index) {
+  const folded = new Set();
+  for (const st of ['preflop', 'flop', 'turn', 'river']) {
+    const acts = h.streets[st];
+    const upto = st === street ? index : acts.length;
+    for (let i = 0; i < upto; i++) if (acts[i].action === 'fold') folded.add(acts[i].player);
+    if (st === street) break;
+  }
+  return (h.seats || []).filter(x => x.name !== 'Hero' && !folded.has(x.name)).length;
+}
+const riverBoard = h => [...h.board.flop, h.board.turn, h.board.river];
 
 export function computeStats(hands) {
   const s = {
@@ -75,6 +133,7 @@ export function computeStats(hands) {
     cheapFolds: [],
     threeBetOppsMissed: [],
     weakContinues: [],
+    weakTopPairs: [],
     preflopRaces: [],
   };
 
@@ -211,6 +270,20 @@ export function computeStats(hands) {
               const cheapClose = closesAction && equityNeeded <= CHEAP_CLOSE;
               const outs = roughOuts(h.heroCards, boardSoFar, ev);
               const priced = outs * PER_OUT[street] + WEAK_CALL_MARGIN >= equityNeeded;
+              const opponents = opponentsLeft(h, street, index);
+              const dominated = dominatedTopPair(h.heroCards, boardSoFar, opponents);
+              if (dominated) {
+                s.weakTopPairs.push({
+                  handId: h.id,
+                  street,
+                  index,
+                  ...dominated,
+                  opponents,
+                  equityNeeded: (equityNeeded * 100).toFixed(1),
+                  callAmount: a.amount,
+                  potBefore: a.potBefore,
+                });
+              }
               if (isWeak && !cheapClose && !priced) {
                 s.weakContinues.push({
                   handId: h.id,
@@ -229,7 +302,8 @@ export function computeStats(hands) {
         if (a.player === 'Hero' && a.action === 'fold' && a.toCall > 0) {
           const potAfterCall = a.potBefore + a.toCall;
           const equityNeeded = a.toCall / potAfterCall;
-          if (equityNeeded < 0.2)
+          const drawsIn = street === 'river' && h.heroCards && riverCompletedDraws(h.heroCards, riverBoard(h));
+          if (equityNeeded < 0.2 && !drawsIn)
             s.cheapFolds.push({
               handId: h.id,
               street,

@@ -52,6 +52,7 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="showdown">Went to showdown</button>' +
     '<button class="filter-btn" data-filter="flagged">Flagged calls</button>' +
     '<button class="filter-btn" data-filter="weak">Possibly should\'ve folded</button>' +
+    '<button class="filter-btn" data-filter="weaktop">Weak top pair</button>' +
     '<button class="filter-btn" data-filter="cheapfold">Flagged folds</button>' +
     '<button class="filter-btn" data-filter="missed3b">Missed 3-bet spots</button>' +
     '<button class="filter-btn" data-filter="race">Coin flips / races</button>' +
@@ -81,6 +82,7 @@ export function bindChartAndTable(hands, mountEl) {
     if (!weakMap.has(b.handId)) weakMap.set(b.handId, []);
     weakMap.get(b.handId).push(b);
   });
+  const weakTopMap = new Map(s.raw.weakTopPairs.map(b => [b.handId, b]));
   const cheapFoldMap = new Map(s.raw.cheapFolds.map(b => [b.handId, b]));
   const missed3bMap = new Map(s.raw.threeBetOppsMissed.map(b => [b.handId, b]));
   const raceMap = new Map(s.raw.preflopRaces.map(b => [b.handId, b]));
@@ -99,8 +101,10 @@ export function bindChartAndTable(hands, mountEl) {
     flagged:
       'Calls where the pot odds required more than 40% equity to break even — not a verdict, just worth checking whether the hand actually had that much equity against what was likely out there.',
     weak: "Calls where your own hand was no pair at all, or a pair below the board's second-highest card (so worse than pairing the top two board ranks) — heuristic only, this doesn’t know villain’s actual range.",
+    weaktop:
+      'Calls with top pair and a kicker below a ten, against two or more opponents or on a board with three or more of a suit you don’t hold. Players betting there often have a better kicker, a flush or more.',
     cheapfold:
-      'Folds where you only needed under 20% equity to continue — worth checking if the hand had enough outs or blockers to be worth a look instead of an automatic fold.',
+      'Folds where you only needed under 20% equity to continue — worth checking if the hand had enough outs or blockers to be worth a look instead of an automatic fold. River folds are left out when the river completed a flush or straight draw you don’t have, since few bluffs are left then.',
     missed3b:
       'Hands where you called an opening raise instead of re-raising — a frequency flag on your 3-bet rate, not a judgment that 3-betting was correct here.',
     race: 'Hands where you committed most of your stack preflop with no further decisions, and it showed down as either a genuine ~50/50 coinflip (pair vs. two live overcards) or your pair running into a bigger shown pair (~80/20, not really a flip but the same "was this needed" question) — flagged regardless of whether you won or lost it, since the point is reviewing the decision to get stacks in, not the result.',
@@ -316,6 +320,7 @@ export function bindChartAndTable(hands, mountEl) {
     const maps = {
       flagged: flaggedMap,
       weak: weakMap,
+      weaktop: weakTopMap,
       cheapfold: cheapFoldMap,
       missed3b: missed3bMap,
       race: raceMap,
@@ -365,8 +370,24 @@ export function bindChartAndTable(hands, mountEl) {
           '</span>'
         : '';
       // Each flag names the street it's about; hover (or open the hand) for what it means.
-      const flagTags = handFlags(h)
-        .map(f => ' <span class="tag ' + f.tone + '" title="' + escAttr(f.why) + '">' + f.label + '</span>')
+      // One tag per kind of flag: the same flag on two streets shows once, as "×2".
+      const byLabel = new Map();
+      handFlags(h).forEach(f => {
+        if (!byLabel.has(f.label)) byLabel.set(f.label, []);
+        byLabel.get(f.label).push(f);
+      });
+      const flagTags = [...byLabel.values()]
+        .map(
+          fs =>
+            ' <span class="tag ' +
+            fs[0].tone +
+            '" title="' +
+            escAttr(fs.map(f => f.why).join(' ')) +
+            '">' +
+            fs[0].label +
+            (fs.length > 1 ? ' ×' + fs.length : '') +
+            '</span>',
+        )
         .join('');
 
       // A preflop fold with nothing flagged on it is the least interesting row on the page -
