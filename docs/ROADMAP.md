@@ -325,3 +325,7 @@ Choices made while building without the owner present. Each can be changed; say 
   until there are 5 Good and 5 Poor days. Measures are pooled over each group's hands (not averaged per day). Results
   (bb won) aren't compared, as asked; luck covers only all-ins with every hand shown, so it misses card-dead days.
   Ratings sync between devices per day.
+- **Performance with large histories:** the hand table shows 200 hands at a time with a "Show more" button, and builds a
+  hand's detail only when it's opened (5,000 hands had made 358,000 page elements; now about 3,400). Play-quality
+  results are saved per hand in IndexedDB (a separate database, `pokerHandReviewCache`) and reused until the ranges or
+  the scoring change, so later visits only work out new hands (24.6s to 0.3s on 5,000 test hands).

@@ -3,11 +3,15 @@
 // hands and % of stack per 100 hands, by stage, with each tournament's three costliest decisions.
 // Lower is better. Worked out when the tab is first opened, with a progress count.
 
-import { mistakesForHand, scoreHands } from '../engine/quality.js';
+import { mistakesForHand, qualityCacheVersion, scoreHands } from '../engine/quality.js';
 import { analyseBets } from '../engine/bluffs.js';
 import { createPushFoldChecker, findPushFoldSpot } from '../engine/pushFoldSpots.js';
 import { groupByTournament, groupStartDate, formatDateLabel } from '../engine/grouping.js';
-import { currentRanges, equityTable } from './rangeEquity.js';
+import { currentRanges, equityTable, rangeStore } from './rangeEquity.js';
+import { createResultCache } from './resultCache.js';
+
+// Each hand's mistakes are saved once worked out, so a later visit only works out new hands.
+const cache = createResultCache('quality');
 
 const fmt = x => (x === null || x === undefined ? '–' : x.toFixed(1));
 
@@ -28,17 +32,32 @@ export function createQualityController(allHands) {
     working = true;
     const ranges = await currentRanges();
     const check = createPushFoldChecker(await equityTable());
+    const version = qualityCacheVersion(rangeStore.load());
+    const saved = await cache.load(version);
     const map = new Map();
+    let pending = [];
+    let worked = 0;
     for (let i = 0; i < allHands.length; i++) {
       const h = allHands[i];
+      if (saved.has(h.id)) {
+        map.set(h.id, saved.get(h.id));
+        continue;
+      }
       const pushFold = findPushFoldSpot(h) ? check(h) : null;
-      map.set(h.id, mistakesForHand(h, ranges, { pushFold, bets: analyseBets(h, ranges) }));
-      if (i % 20 === 19) {
+      const ms = mistakesForHand(h, ranges, { pushFold, bets: analyseBets(h, ranges) });
+      map.set(h.id, ms);
+      pending.push([h.id, ms]);
+      if (++worked % 20 === 0) {
         progress = i + 1;
         notify();
         await new Promise(r => setTimeout(r, 0));
       }
+      if (pending.length >= 200) {
+        cache.save(version, pending);
+        pending = [];
+      }
     }
+    await cache.save(version, pending);
     mistakesById = map;
     notify();
     listeners.clear();

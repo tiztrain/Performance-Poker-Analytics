@@ -21,6 +21,9 @@ import { fillRangeEquity, fillVillainRange } from './rangeEquity.js';
 import { bindTargetEditors, statGridHtml } from './statGrid.js';
 import { requiredEquity } from '../engine/moreFlags.js';
 
+// Hand-table rows drawn at a time. Thousands of rows at once made every redraw take seconds.
+const PAGE = 200;
+
 export function chartAndTableSkeletonHtml(showChart) {
   // The chart's bar heights always stay bb-normalized (a fair "impact" comparison across
   // rising blind levels) even in chips mode - only the hover value switches unit, noted below.
@@ -105,10 +108,12 @@ export function bindChartAndTable(hands, mountEl) {
   };
 
   function goToHand(handId) {
-    mountEl.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    mountEl.querySelectorAll('.filter-btn[data-filter]').forEach(b => b.classList.remove('active'));
     const allBtn = mountEl.querySelector('.filter-btn[data-filter="all"]');
     if (allBtn) allBtn.classList.add('active');
-    renderRows('all');
+    // Show every row up to the hand, in case it's past the first page.
+    const idx = hands.findIndex(x => x.id === handId);
+    renderRows('all', Math.max(PAGE, idx + 1));
     requestAnimationFrame(() => {
       const row = tbody.querySelector('tr[data-hand-id="' + handId + '"]');
       if (row) {
@@ -117,15 +122,7 @@ export function bindChartAndTable(hands, mountEl) {
         setTimeout(() => {
           row.style.outline = '';
         }, 1600);
-        const detail = row.nextElementSibling;
-        if (detail && detail.classList.contains('detail')) {
-          detail.classList.add('open');
-          const hand = hands.find(x => x.id === handId);
-          if (hand) {
-            fillRangeEquity(detail, hand);
-            fillVillainRange(detail, hand);
-          }
-        }
+        toggleDetail(row, hands[idx], true);
       }
     });
   }
@@ -133,7 +130,178 @@ export function bindChartAndTable(hands, mountEl) {
   const chartEl = mountEl.querySelector('#impact-chart');
   if (chartEl) renderImpactChart(hands, chartEl, goToHand);
 
-  function renderRows(filter) {
+  // A hand's detail (actions by street, equities, copy buttons) is built the first time its row is
+  // opened, not for every hand up front: with thousands of hands that was most of the page.
+  function buildDetail(row, h) {
+    const detail = document.createElement('tr');
+    detail.className = 'detail';
+    const bbSize = h.bb;
+    function toBB(chips) {
+      return fmtChips(chips, bbSize);
+    }
+    const positions = computeHandPositions(h);
+    function posTag(player) {
+      return positions.has(player) ? ' <span class="pos-label">(' + positions.get(player) + ')</span>' : '';
+    }
+    let detailHtml = '<td colspan="5"><div class="detail-inner">';
+    detailHtml +=
+      '<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;font-family:var(--mono);">Blinds this hand: ' +
+      fmt(h.sb) +
+      '/' +
+      fmt(h.bb) +
+      (h.ante ? '/' + fmt(h.ante) + ' ante' : '') +
+      ' (1bb = ' +
+      fmt(h.bb) +
+      ' chips)</div>';
+    ['preflop', 'flop', 'turn', 'river'].forEach(street => {
+      const acts = h.streets[street];
+      // Board can run out (flop/turn/river dealt) with zero recorded actions when
+      // everyone is already all-in - still show the board line in that case.
+      const hasBoard =
+        street === 'flop'
+          ? h.board.flop.length > 0
+          : street === 'turn'
+            ? !!h.board.turn
+            : street === 'river'
+              ? !!h.board.river
+              : false;
+      if (!acts.length && !hasBoard) return;
+      detailHtml += '<div class="street-block"><div class="street-name">' + street + '</div>';
+      if (street === 'flop' && h.board.flop.length)
+        detailHtml += '<div class="board-line">' + cardsToIconStr(h.board.flop) + '</div>';
+      if (street === 'turn' && h.board.turn)
+        detailHtml += '<div class="board-line">' + cardsToIconStr([...h.board.flop, h.board.turn]) + '</div>';
+      if (street === 'river' && h.board.river)
+        detailHtml +=
+          '<div class="board-line">' + cardsToIconStr([...h.board.flop, h.board.turn, h.board.river]) + '</div>';
+      acts.forEach(a => {
+        let line = '<span class="actor">' + a.player + '</span>' + posTag(a.player) + ': ' + a.action;
+        if (a.action === 'call' || a.action === 'bet') line += ' ' + toBB(a.amount);
+        if (a.action === 'raise') line += ' to ' + toBB(a.to);
+        if (a.allin) line += ' (all-in)';
+        // The equity each Hero call needed, and what each Hero fold facing a bet passed up.
+        if (a.player === 'Hero' && (a.action === 'call' || (a.action === 'fold' && a.toCall > 0))) {
+          const need = requiredEquity(a);
+          if (need !== null) {
+            line +=
+              ' <span class="req-eq">' +
+              (a.action === 'call' ? 'needed ' : 'calling needed ') +
+              Math.round(need * 100) +
+              '% equity</span>' +
+              (a.action === 'call'
+                ? ' <span class="range-eq" data-street="' +
+                  street +
+                  '" data-index="' +
+                  h.streets[street].indexOf(a) +
+                  '"></span>'
+                : '');
+          }
+        }
+        detailHtml += '<div class="action-line">' + line + '</div>';
+      });
+      detailHtml += '</div>';
+    });
+
+    // Result: who won, with what hand, plus any other hands shown at showdown -
+    // so you can see what actually beat you without cross-referencing the raw text.
+    const uniqueShows = [];
+    const seenShowPlayers = new Set();
+    h.shows.forEach(s => {
+      if (!seenShowPlayers.has(s.player)) {
+        seenShowPlayers.add(s.player);
+        uniqueShows.push(s);
+      }
+    });
+    const wonByPlayer = {};
+    h.collections.forEach(c => {
+      wonByPlayer[c.player] = (wonByPlayer[c.player] || 0) + c.amount;
+    });
+    const winnerNames = Object.keys(wonByPlayer);
+    if (uniqueShows.length || winnerNames.length) {
+      detailHtml += '<div class="street-block"><div class="street-name">Result</div>';
+      winnerNames.forEach(player => {
+        const shown = uniqueShows.find(s => s.player === player);
+        // handClass is null for pots won without a real 5-card hand to name (no flop was
+        // ever seen - everyone folded before a board existed), so just show the hole cards.
+        const classStr = shown
+          ? (shown.handClass ? ' with ' + shown.handClass : '') + ' [' + cardsToIconStr(shown.cards) + ']'
+          : ' (cards not shown)';
+        detailHtml +=
+          '<div class="action-line"><span class="actor">' +
+          player +
+          '</span>' +
+          posTag(player) +
+          ' won ' +
+          toBB(wonByPlayer[player]) +
+          classStr +
+          '</div>';
+      });
+      uniqueShows
+        .filter(s => !wonByPlayer[s.player])
+        .forEach(s => {
+          const classStr = s.handClass ? s.handClass + ' ' : '';
+          detailHtml +=
+            '<div class="action-line"><span class="actor">' +
+            s.player +
+            '</span>' +
+            posTag(s.player) +
+            ' showed ' +
+            classStr +
+            '[' +
+            cardsToIconStr(s.cards) +
+            ']</div>';
+        });
+      detailHtml += '</div>';
+    }
+    // Lazily filled when the hand is opened (needs the range model).
+    if (h.heroCards && h.streets.preflop.some(a => a.player !== 'Hero' && a.action !== 'post' && a.action !== 'fold')) {
+      detailHtml +=
+        '<div class="street-block"><div class="street-name">Villain’s estimated range</div><div class="villain-range"></div></div>';
+    }
+    detailHtml +=
+      '<div class="copy-row"><button class="copy-claude-btn" type="button">Copy for Claude</button>' +
+      chatButtonHtml() +
+      '<span class="copy-hint">Copies this hand as text to paste into a chat. Opponents are renamed Villain 1, 2…</span></div>';
+    detailHtml += '</div></td>';
+    detail.innerHTML = detailHtml;
+    row.after(detail);
+    const handText = () => handToClaudeText(h, flagReasonsForHand(s.raw, h.id));
+    bindCopyButton(detail, handText);
+    bindChatButton(detail, handText, 'Hand #' + h.id);
+    return detail;
+  }
+
+  function toggleDetail(row, h, forceOpen = false) {
+    let detail = row.nextElementSibling;
+    if (!detail || !detail.classList.contains('detail')) detail = buildDetail(row, h);
+    const open = forceOpen || !detail.classList.contains('open');
+    detail.classList.toggle('open', open);
+    if (open) {
+      fillRangeEquity(detail, h);
+      fillVillainRange(detail, h);
+    }
+    return detail;
+  }
+
+  // Rows are drawn a page at a time; "Show more" adds the next page.
+  function matches(h, filter) {
+    if (filter === 'showdown') return h.reachedShowdown;
+    const maps = {
+      flagged: flaggedMap,
+      weak: weakMap,
+      cheapfold: cheapFoldMap,
+      missed3b: missed3bMap,
+      race: raceMap,
+      missedvalue: missedValueMap,
+      raisefold: raiseFoldMap,
+      committed: committedMap,
+      sizing: sizingMap,
+    };
+    return !maps[filter] || maps[filter].has(h.id);
+  }
+
+  // `from` > 0 adds rows below the ones already drawn (Show more) instead of starting over.
+  function renderRows(filter, limit = PAGE, from = 0) {
     if (filterDescriptions[filter]) {
       filterDescEl.textContent = filterDescriptions[filter];
       filterDescEl.style.display = 'block';
@@ -141,19 +309,9 @@ export function bindChartAndTable(hands, mountEl) {
       filterDescEl.style.display = 'none';
     }
 
-    tbody.innerHTML = '';
-    hands.forEach(h => {
-      if (filter === 'showdown' && !h.reachedShowdown) return;
-      if (filter === 'flagged' && !flaggedMap.has(h.id)) return;
-      if (filter === 'weak' && !weakMap.has(h.id)) return;
-      if (filter === 'cheapfold' && !cheapFoldMap.has(h.id)) return;
-      if (filter === 'missed3b' && !missed3bMap.has(h.id)) return;
-      if (filter === 'race' && !raceMap.has(h.id)) return;
-      if (filter === 'missedvalue' && !missedValueMap.has(h.id)) return;
-      if (filter === 'raisefold' && !raiseFoldMap.has(h.id)) return;
-      if (filter === 'committed' && !committedMap.has(h.id)) return;
-      if (filter === 'sizing' && !sizingMap.has(h.id)) return;
-
+    if (!from) tbody.innerHTML = '';
+    const matching = hands.filter(h => matches(h, filter));
+    matching.slice(from, limit).forEach(h => {
       const board = [...h.board.flop];
       if (h.board.turn) board.push(h.board.turn);
       if (h.board.river) board.push(h.board.river);
@@ -241,159 +399,29 @@ export function bindChartAndTable(hands, mountEl) {
         '</td>';
       tbody.appendChild(row);
 
-      const detail = document.createElement('tr');
-      detail.className = 'detail';
-      const bbSize = h.bb;
-      function toBB(chips) {
-        return fmtChips(chips, bbSize);
-      }
-      const positions = computeHandPositions(h);
-      function posTag(player) {
-        return positions.has(player) ? ' <span class="pos-label">(' + positions.get(player) + ')</span>' : '';
-      }
-      let detailHtml = '<td colspan="5"><div class="detail-inner">';
-      detailHtml +=
-        '<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;font-family:var(--mono);">Blinds this hand: ' +
-        fmt(h.sb) +
-        '/' +
-        fmt(h.bb) +
-        (h.ante ? '/' + fmt(h.ante) + ' ante' : '') +
-        ' (1bb = ' +
-        fmt(h.bb) +
-        ' chips)</div>';
-      ['preflop', 'flop', 'turn', 'river'].forEach(street => {
-        const acts = h.streets[street];
-        // Board can run out (flop/turn/river dealt) with zero recorded actions when
-        // everyone is already all-in - still show the board line in that case.
-        const hasBoard =
-          street === 'flop'
-            ? h.board.flop.length > 0
-            : street === 'turn'
-              ? !!h.board.turn
-              : street === 'river'
-                ? !!h.board.river
-                : false;
-        if (!acts.length && !hasBoard) return;
-        detailHtml += '<div class="street-block"><div class="street-name">' + street + '</div>';
-        if (street === 'flop' && h.board.flop.length)
-          detailHtml += '<div class="board-line">' + cardsToIconStr(h.board.flop) + '</div>';
-        if (street === 'turn' && h.board.turn)
-          detailHtml += '<div class="board-line">' + cardsToIconStr([...h.board.flop, h.board.turn]) + '</div>';
-        if (street === 'river' && h.board.river)
-          detailHtml +=
-            '<div class="board-line">' + cardsToIconStr([...h.board.flop, h.board.turn, h.board.river]) + '</div>';
-        acts.forEach(a => {
-          let line = '<span class="actor">' + a.player + '</span>' + posTag(a.player) + ': ' + a.action;
-          if (a.action === 'call' || a.action === 'bet') line += ' ' + toBB(a.amount);
-          if (a.action === 'raise') line += ' to ' + toBB(a.to);
-          if (a.allin) line += ' (all-in)';
-          // The equity each Hero call needed, and what each Hero fold facing a bet passed up.
-          if (a.player === 'Hero' && (a.action === 'call' || (a.action === 'fold' && a.toCall > 0))) {
-            const need = requiredEquity(a);
-            if (need !== null) {
-              line +=
-                ' <span class="req-eq">' +
-                (a.action === 'call' ? 'needed ' : 'calling needed ') +
-                Math.round(need * 100) +
-                '% equity</span>' +
-                (a.action === 'call'
-                  ? ' <span class="range-eq" data-street="' +
-                    street +
-                    '" data-index="' +
-                    h.streets[street].indexOf(a) +
-                    '"></span>'
-                  : '');
-            }
-          }
-          detailHtml += '<div class="action-line">' + line + '</div>';
-        });
-        detailHtml += '</div>';
-      });
-
-      // Result: who won, with what hand, plus any other hands shown at showdown -
-      // so you can see what actually beat you without cross-referencing the raw text.
-      const uniqueShows = [];
-      const seenShowPlayers = new Set();
-      h.shows.forEach(s => {
-        if (!seenShowPlayers.has(s.player)) {
-          seenShowPlayers.add(s.player);
-          uniqueShows.push(s);
-        }
-      });
-      const wonByPlayer = {};
-      h.collections.forEach(c => {
-        wonByPlayer[c.player] = (wonByPlayer[c.player] || 0) + c.amount;
-      });
-      const winnerNames = Object.keys(wonByPlayer);
-      if (uniqueShows.length || winnerNames.length) {
-        detailHtml += '<div class="street-block"><div class="street-name">Result</div>';
-        winnerNames.forEach(player => {
-          const shown = uniqueShows.find(s => s.player === player);
-          // handClass is null for pots won without a real 5-card hand to name (no flop was
-          // ever seen - everyone folded before a board existed), so just show the hole cards.
-          const classStr = shown
-            ? (shown.handClass ? ' with ' + shown.handClass : '') + ' [' + cardsToIconStr(shown.cards) + ']'
-            : ' (cards not shown)';
-          detailHtml +=
-            '<div class="action-line"><span class="actor">' +
-            player +
-            '</span>' +
-            posTag(player) +
-            ' won ' +
-            toBB(wonByPlayer[player]) +
-            classStr +
-            '</div>';
-        });
-        uniqueShows
-          .filter(s => !wonByPlayer[s.player])
-          .forEach(s => {
-            const classStr = s.handClass ? s.handClass + ' ' : '';
-            detailHtml +=
-              '<div class="action-line"><span class="actor">' +
-              s.player +
-              '</span>' +
-              posTag(s.player) +
-              ' showed ' +
-              classStr +
-              '[' +
-              cardsToIconStr(s.cards) +
-              ']</div>';
-          });
-        detailHtml += '</div>';
-      }
-      // Lazily filled when the hand is opened (needs the range model).
-      if (
-        h.heroCards &&
-        h.streets.preflop.some(a => a.player !== 'Hero' && a.action !== 'post' && a.action !== 'fold')
-      ) {
-        detailHtml +=
-          '<div class="street-block"><div class="street-name">Villain’s estimated range</div><div class="villain-range"></div></div>';
-      }
-      detailHtml +=
-        '<div class="copy-row"><button class="copy-claude-btn" type="button">Copy for Claude</button>' +
-        chatButtonHtml() +
-        '<span class="copy-hint">Copies this hand as text to paste into a chat. Opponents are renamed Villain 1, 2…</span></div>';
-      detailHtml += '</div></td>';
-      detail.innerHTML = detailHtml;
-      tbody.appendChild(detail);
-      const handText = () => handToClaudeText(h, flagReasonsForHand(s.raw, h.id));
-      bindCopyButton(detail, handText);
-      bindChatButton(detail, handText, 'Hand #' + h.id);
-
-      row.addEventListener('click', () => {
-        detail.classList.toggle('open');
-        if (detail.classList.contains('open')) {
-          fillRangeEquity(detail, h);
-          fillVillainRange(detail, h);
-        }
-      });
+      row.addEventListener('click', () => toggleDetail(row, h));
     });
+    if (matching.length > limit) {
+      const more = document.createElement('tr');
+      more.className = 'more-row';
+      more.innerHTML =
+        '<td colspan="5"><button class="filter-btn" type="button">Show ' +
+        Math.min(PAGE, matching.length - limit) +
+        ' more (' +
+        (matching.length - limit) +
+        ' not shown)</button></td>';
+      more.querySelector('button').addEventListener('click', () => {
+        more.remove();
+        renderRows(filter, limit + PAGE, limit);
+      });
+      tbody.appendChild(more);
+    }
   }
 
   renderRows('all');
-  mountEl.querySelectorAll('.filter-btn').forEach(btn => {
+  mountEl.querySelectorAll('.filter-btn[data-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
-      mountEl.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      mountEl.querySelectorAll('.filter-btn[data-filter]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       renderRows(btn.dataset.filter);
     });
