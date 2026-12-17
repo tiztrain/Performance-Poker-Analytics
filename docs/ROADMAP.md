@@ -329,3 +329,7 @@ Choices made while building without the owner present. Each can be changed; say 
   hand's detail only when it's opened (5,000 hands had made 358,000 page elements; now about 3,400). Play-quality
   results are saved per hand in IndexedDB (a separate database, `pokerHandReviewCache`) and reused until the ranges or
   the scoring change, so later visits only work out new hands (24.6s to 0.3s on 5,000 test hands).
+- **Loading and the background worker:** the site opens on a spinning-chip loading animation (still for anyone who has
+  "reduce motion" turned on) until the saved history is shown. Play quality runs on a background worker
+  (`src/workers/quality.worker.js`), which parses each hand from its saved text, so the page stays usable; browsers
+  without workers fall back to working on the page.

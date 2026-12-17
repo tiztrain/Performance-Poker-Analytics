@@ -87,6 +87,8 @@ Data flows one way:
   tested with stand-ins; `handler.js` wires in DynamoDB, SSM, SNS and the Anthropic SDK. `npm run build:lambdas` bundles it
   with esbuild (AWS SDK left external) into `infra/build/chat-lambda.zip`. The API key must never reach the browser.
   The site shows the chat only when built with `VITE_CHAT_API_URL` and login on (`render/chatPanel.js`).
+- **`src/workers/`** holds background workers (separate threads) that run engine code off the page;
+  `quality.worker.js` scores play quality from each hand's saved text.
 - **`index.html`** contains all the CSS, inline in a `<style>` block, including the color variables the render code
   references. There are no separate stylesheets.
 

@@ -16,7 +16,9 @@
 
 import { equityVsCombos, villainCombos } from './rangeModel.js';
 import { effectiveStackBB } from './breakdowns.js';
-import { spotQuality } from './bluffs.js';
+import { analyseBets, spotQuality } from './bluffs.js';
+import { buildRanges } from './rangeModel.js';
+import { createPushFoldChecker, findPushFoldSpot } from './pushFoldSpots.js';
 
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
@@ -153,4 +155,17 @@ export function qualityCacheVersion(rangeSettings) {
   let h = 0;
   for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
   return 'q' + QUALITY_VERSION + ':' + (h >>> 0).toString(36);
+}
+
+// Everything needed to score one hand: builds the ranges and the push/fold checker once, then
+// returns a function from a parsed hand to its mistakes. Used by the background worker
+// (src/workers/quality.worker.js) and, where workers aren't available, on the page itself.
+// eq: the preflop equity lookup; rangeSettings: the player's saved range edits.
+export function createQualityScorer(eq, rangeSettings) {
+  const ranges = buildRanges(eq, rangeSettings || {});
+  const check = createPushFoldChecker(eq);
+  return hand => {
+    const pushFold = findPushFoldSpot(hand) ? check(hand) : null;
+    return mistakesForHand(hand, ranges, { pushFold, bets: analyseBets(hand, ranges) });
+  };
 }

@@ -2,7 +2,13 @@ import { describe, it, expect } from 'vitest';
 import table from '../src/engine/preflopEquity.json';
 import { equityLookup } from '../src/engine/pushFold.js';
 import { buildRanges } from '../src/engine/rangeModel.js';
-import { mistakesForHand, qualityCacheVersion, scoreHands, stageFor } from '../src/engine/quality.js';
+import {
+  createQualityScorer,
+  mistakesForHand,
+  qualityCacheVersion,
+  scoreHands,
+  stageFor,
+} from '../src/engine/quality.js';
 import { parseHand } from '../src/engine/parser.js';
 
 const ranges = buildRanges(equityLookup(table));
@@ -116,5 +122,14 @@ describe('saved play-quality results', () => {
     expect(qualityCacheVersion({})).toBe(qualityCacheVersion(undefined));
     expect(qualityCacheVersion({ open_BTN: 45 })).not.toBe(qualityCacheVersion({ open_BTN: 50 }));
     expect(qualityCacheVersion({ open_BTN: 45 })).toBe(qualityCacheVersion({ open_BTN: 45 }));
+  });
+});
+
+describe('createQualityScorer', () => {
+  it('gives the same mistakes as scoring the hand directly', () => {
+    const hand = parseHand(BIG_CALL);
+    const score = createQualityScorer(equityLookup(table), {});
+    expect(score(hand)).toEqual(mistakesForHand(hand, ranges));
+    expect(score(hand).map(m => m.type)).toContain('badCall');
   });
 });
