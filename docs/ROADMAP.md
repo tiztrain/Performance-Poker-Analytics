@@ -396,3 +396,14 @@ Choices made while building without the owner present. Each can be changed; say 
   - _Demo data._ The demo Hero now calls some 3-bets with weak offsuit aces and kings (half the time), so the new flag
     shows there.
   - _Coin-flip flags_ for a Hero put all-in by posting a blind now point at the post (they pointed at nothing before).
+- **Cheap folds against estimated equity, and small blind flat calls:**
+  - _Cheap fold flag._ A fold needing under 20% is flagged only if Hero's estimated equity against the range (the same
+    range model as for calls, 1,000 random deals) beat the price by 5 points or more. A fold with about the equity it
+    needed is a close decision and isn't flagged. The estimate needs the range charts, which load in the background:
+    until they have, the flag falls back to the price alone, and the page redraws once they are ready (about half a
+    second of work, once, for 2,600 hands). Each fold facing a bet now shows "you had ~X%" in the hand detail.
+    Folding the small blind when nobody has raised is no longer a cheap fold (completing the blind isn't facing a bet);
+    this alone took the demo's cheap folds from 121 to 52, and the equity check to 22.
+  - _Small blind flat call flag._ Hero calls an open (the only raise so far, not all-in) from the small blind. It
+    fires for every hand, as a habit prompt; the note says when the big blind is still behind, when the pot is already
+    multiway, and when the hand was worth a 3-bet. Not flagged: the big blind's defends and calls from other seats.

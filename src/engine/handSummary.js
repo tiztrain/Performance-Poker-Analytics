@@ -222,6 +222,9 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.sbFlats || [])
+    .filter(f => f.handId === handId)
+    .forEach(() => reasons.push('Flat-called an open from the small blind (re-raise or fold is usually better).'));
   (raw.calledThreeBets || [])
     .filter(f => f.handId === handId)
     .forEach(() => reasons.push('Called a 3-bet with an offsuit hand a re-raising range often dominates.'));
@@ -233,7 +236,12 @@ export function flagReasonsForHand(raw, handId) {
     .forEach(f => reasons.push(`Called on the ${f.street} with top pair and a weak kicker.`));
   raw.cheapFolds
     .filter(f => f.handId === handId)
-    .forEach(f => reasons.push(`Folded on the ${f.street} when calling needed only ${f.equityNeeded}% equity.`));
+    .forEach(f =>
+      reasons.push(
+        `Folded on the ${f.street} when calling needed only ${f.equityNeeded}% equity` +
+          (f.equity ? ` (estimated equity about ${f.equity}%).` : '.'),
+      ),
+    );
   if (raw.threeBetOppsMissed.some(f => f.handId === handId)) {
     reasons.push('Called an opening raise instead of 3-betting (a 3-bet frequency prompt, not a verdict).');
   }

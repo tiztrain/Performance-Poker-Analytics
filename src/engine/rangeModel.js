@@ -414,6 +414,22 @@ export function callEquities(hand, ranges, { samples = 3000 } = {}) {
   return out;
 }
 
+// Hero's estimated equity at each Hero fold that faced a bet, against every opponent still in the
+// hand. Returns [{ street, index, villain, opponents, need, equity, rangeKey, combos }].
+export function foldEquities(hand, ranges, { samples = 3000 } = {}) {
+  if (!hand.heroCards) return [];
+  const out = [];
+  ['preflop', 'flop', 'turn', 'river'].forEach(street => {
+    hand.streets[street].forEach((a, index) => {
+      if (a.player !== 'Hero' || a.action !== 'fold' || !(a.toCall > 0)) return;
+      const r = equityAt(hand, ranges, street, index, { samples, seed: index + 7 * street.length });
+      if (!r.villain) return;
+      out.push({ street, index, need: a.toCall / (a.potBefore + a.toCall), ...r });
+    });
+  });
+  return out;
+}
+
 // Saved range edits: { rangeKey: [cell names] }. Storage passed in, memory fallback.
 const KEY = 'rangeModel.v1';
 

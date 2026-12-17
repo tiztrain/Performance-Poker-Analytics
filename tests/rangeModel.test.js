@@ -8,6 +8,7 @@ import {
   createRangeStore,
   equityVsCombos,
   equityVsOpponents,
+  foldEquities,
   opponentsAt,
   openKeyFor,
   playersBehind,
@@ -192,6 +193,16 @@ describe('bets into several players', () => {
     const turn = r.find(x => x.street === 'turn');
     expect(flop.equity).toBeLessThan(flop.need); // ~19% against 20% needed
     expect(turn.equity).toBeLessThan(turn.need); // ~19% against 25% needed
+  });
+});
+
+describe('foldEquities', () => {
+  it('estimates the folds that faced a bet', () => {
+    const hand = parseHand(DOMINATED);
+    const r = foldEquities(hand, ranges, { samples: 500 });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ street: 'river', villain: 'f0f00005', opponents: 1 });
+    expect(r[0].equity).toBeLessThan(0.1); // a fourth spade against a river bet
   });
 });
 

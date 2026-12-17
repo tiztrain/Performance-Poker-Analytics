@@ -27,6 +27,7 @@ const EXPECTED_ACTION = {
   weak: ['call'],
   weaktop: ['call'],
   dom3b: ['call'],
+  sbflat: ['call'],
   isosize: ['raise'],
   cheapfold: ['fold'],
   missed3b: ['call'],

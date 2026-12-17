@@ -9,6 +9,7 @@ import { renderAccount } from './render/account.js';
 import { createCloudSync } from './render/cloudSync.js';
 import { createResultCache } from './render/resultCache.js';
 import { afterPaint, loadingHtml } from './render/loading.js';
+import { installFoldEstimator } from './render/rangeEquity.js';
 
 // Shows the spinning chip in the results area and waits for it to be drawn, before slow work.
 async function showWorking(message) {
@@ -26,6 +27,10 @@ async function initAccount() {
   el.hidden = false;
 }
 const accountReady = initAccount();
+
+// Once the range charts have loaded, the cheap-fold flag also checks Hero's estimated equity at
+// each fold, so redraw whatever is on screen with that check in place.
+installFoldEstimator().then(() => currentRerender && currentRerender());
 
 // ---------- Demo data ----------
 // "Try it with demo data" (in the load panel and the empty results) shows a made-up history from

@@ -7,6 +7,8 @@ import {
   buildRanges,
   callEquities,
   cellWeights,
+  equityAt,
+  foldEquities,
   createRangeStore,
   mainVillain,
   villainCombos,
@@ -16,6 +18,8 @@ import { loadingHtml } from './loading.js';
 import { computeHandPositions } from '../engine/positions.js';
 import { anonymizePlayers } from '../engine/handSummary.js';
 import { equityLookup } from '../engine/pushFold.js';
+import { setFoldEstimator } from '../engine/foldEstimate.js';
+import { CHEAP_FOLD_MARGIN } from '../engine/stats.js';
 
 function browserStorage() {
   try {
@@ -39,9 +43,24 @@ export async function currentRanges() {
   return rangesCache;
 }
 
+// Lets the cheap-fold flag check Hero's estimated equity at each fold (engine/foldEstimate.js),
+// with the same estimate the hand detail shows. Resolves once the ranges have loaded.
+// Fewer random deals than for calls (3,000): every candidate fold is checked when the hand list is
+// drawn, and 1,000 keeps that quick while staying within a couple of points.
+const FOLD_SAMPLES = 1000;
+
+export async function installFoldEstimator() {
+  const ranges = await currentRanges();
+  setFoldEstimator(
+    (hand, street, index) =>
+      equityAt(hand, ranges, street, index, { samples: FOLD_SAMPLES, seed: index + 7 * street.length }).equity,
+  );
+}
+
 // Call after the player edits a range, so the next estimate uses it.
 export function invalidateRanges() {
   rangesCache = null;
+  installFoldEstimator();
 }
 
 // Fills the .range-eq placeholders in an opened hand's detail.
@@ -50,7 +69,8 @@ export async function fillRangeEquity(detailEl, hand) {
   if (!slots.length || detailEl.dataset.rangeEqDone) return;
   detailEl.dataset.rangeEqDone = '1';
   slots.forEach(s => (s.textContent = '· estimating…'));
-  const results = callEquities(hand, await currentRanges());
+  const ranges = await currentRanges();
+  const results = [...callEquities(hand, ranges), ...foldEquities(hand, ranges, { samples: FOLD_SAMPLES })];
   slots.forEach(slot => {
     const r = results.find(x => x.street === slot.dataset.street && x.index === Number(slot.dataset.index));
     if (!r || r.equity === null) {
@@ -61,7 +81,10 @@ export async function fillRangeEquity(detailEl, hand) {
     const multi = r.opponents > 1;
     slot.textContent =
       '· you had ~' + pct + '% vs ' + (multi ? r.opponents + ' opponents’ estimated ranges' : 'their estimated range');
-    slot.classList.add(r.equity >= r.need ? 'good' : 'leak');
+    // A call is good when it had the equity it needed; a fold is fine unless it gave up clearly more.
+    const isFold = hand.streets[r.street][r.index].action === 'fold';
+    const good = isFold ? r.equity < r.need + CHEAP_FOLD_MARGIN : r.equity >= r.need;
+    slot.classList.add(good ? 'good' : 'leak');
     slot.title =
       'Estimate: ' +
       (multi

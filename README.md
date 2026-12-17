@@ -131,7 +131,8 @@ infrastructure-as-code for hosting.
   to Anthropic from your browser, and opponents are still anonymised.
 - **Range model:** each of your calls in the hand detail also shows your estimated
   equity against the bettor's likely range ("you had ~39% vs their estimated range"),
-  green when it beat the equity the call needed. In a pot with more than one opponent
+  green when it beat the equity the call needed. Folds facing a bet get the same estimate,
+  green unless it beat the price by 5 points or more. In a pot with more than one opponent
   left, it's your share against all of them ("vs 2 opponents' estimated ranges"), since
   one range would overstate your chances. A bet or raise into two or more players
   counts as stronger than one into a single player. The range comes from editable preflop
@@ -185,17 +186,18 @@ infrastructure-as-code for hosting.
 - **Stack-impact chart:** bb or chips won and lost on each hand, in time order.
 - **Hand table**, with these filters:
 
-  | Filter                    | Shows                                                                                                                                                                                                  |
-  | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | Went to showdown          | Hands that reached a real showdown                                                                                                                                                                     |
-  | Flagged calls             | Calls where the pot odds required more than 40% equity                                                                                                                                                 |
-  | Possibly should've folded | Calls with no pair, or a pair below the board's second-highest card, unless rough outs (plus a margin) cover the price (a smaller margin out of position) or the call closes the action at 20% or less |
-  | Weak top pair             | Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three of a suit you don't hold, or out of position                                                        |
-  | Flagged folds             | Folds where you needed under 20% equity to continue (river folds skipped when the river completed a flush or straight draw you don't have)                                                             |
-  | Missed 3-bet spots        | Hands worth 3-betting (99+, AK, AQ, AJs, ATs, KQs, KJs, A5s-A2s, KTs, K9s) where you only called an open                                                                                               |
-  | Called 3-bets             | Re-raises called with an offsuit hand a 3-bet range often dominates (A9o, KTo, QTo and worse), noting a short stack, a possible squeeze behind, or being out of position                               |
-  | Small iso raises          | Raises over limpers under 3bb, plus 1bb per extra limper and 1bb more out of position                                                                                                                  |
-  | Coin flips / races        | Preflop all-in style spots that showed down as a flip or dominated pair                                                                                                                                |
+  | Filter                    | Shows                                                                                                                                                                                                            |
+  | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Went to showdown          | Hands that reached a real showdown                                                                                                                                                                               |
+  | Flagged calls             | Calls where the pot odds required more than 40% equity                                                                                                                                                           |
+  | Possibly should've folded | Calls with no pair, or a pair below the board's second-highest card, unless rough outs (plus a margin) cover the price (a smaller margin out of position) or the call closes the action at 20% or less           |
+  | Weak top pair             | Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three of a suit you don't hold, or out of position                                                                  |
+  | Flagged folds             | Folds where you needed under 20% equity to continue, unless your estimated equity against their range was within 5 points of that (a close fold), or the river completed a flush or straight draw you don't have |
+  | Missed 3-bet spots        | Hands worth 3-betting (99+, AK, AQ, AJs, ATs, KQs, KJs, A5s-A2s, KTs, K9s) where you only called an open                                                                                                         |
+  | Called 3-bets             | Re-raises called with an offsuit hand a 3-bet range often dominates (A9o, KTo, QTo and worse), noting a short stack, a possible squeeze behind, or being out of position                                         |
+  | Small blind flat calls    | Opens you called from the small blind, where re-raising or folding is usually better                                                                                                                             |
+  | Small iso raises          | Raises over limpers under 3bb, plus 1bb per extra limper and 1bb more out of position                                                                                                                            |
+  | Coin flips / races        | Preflop all-in style spots that showed down as a flip or dominated pair                                                                                                                                          |
 
 ### Limits
 

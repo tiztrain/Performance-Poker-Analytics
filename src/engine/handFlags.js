@@ -144,9 +144,25 @@ export function handFlags(hand) {
         STREET_WORD[f.street] +
         ' when calling needed only ' +
         f.equityNeeded +
-        (f.street === 'river'
-          ? '% equity. Could they have been bluffing often enough to make a call pay?'
-          : '% equity. Did you have enough outs to continue?'),
+        '% equity' +
+        (f.equity !== null && f.equity !== undefined
+          ? ', and your estimated equity against their range was about ' + f.equity + '%. Was the fold too tight?'
+          : f.street === 'river'
+            ? '. Could they have been bluffing often enough to make a call pay?'
+            : '. Did you have enough outs to continue?'),
+    ),
+  );
+  raw.sbFlats.forEach(f =>
+    add(
+      'sbflat',
+      f,
+      'SB flat call',
+      'flag',
+      'You called an open from the small blind. You’ll be out of position for the whole hand' +
+        (f.squeezeBehind ? ', and the big blind can still re-raise behind you' : '') +
+        (f.callers ? ', in a pot that’s already multiway' : '') +
+        '. From the small blind, re-raising or folding is usually better than calling' +
+        (f.worth3bet ? ', and this hand is worth a re-raise.' : '.'),
     ),
   );
   raw.threeBetOppsMissed.forEach(f =>
