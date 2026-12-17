@@ -12,6 +12,7 @@ import {
   villainCombos,
 } from '../engine/rangeModel.js';
 import { cellName } from '../engine/rangeGrid.js';
+import { loadingHtml } from './loading.js';
 import { computeHandPositions } from '../engine/positions.js';
 import { anonymizePlayers } from '../engine/handSummary.js';
 import { equityLookup } from '../engine/pushFold.js';
@@ -155,7 +156,7 @@ export async function fillVillainRange(detailEl, hand) {
       .querySelectorAll('[data-vr]')
       .forEach(b => b.addEventListener('click', e => (e.stopPropagation(), show(b.dataset.vr))));
   }
-  box.innerHTML = '<div class="caveat">Estimating…</div>';
+  box.innerHTML = loadingHtml('Estimating their range…', { compact: true });
   await show(streets[streets.length - 1]);
 }
 

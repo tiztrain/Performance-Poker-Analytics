@@ -9,6 +9,7 @@ import { createQualityScorer, qualityCacheVersion, scoreHands } from '../engine/
 import { groupByTournament, groupStartDate, formatDateLabel } from '../engine/grouping.js';
 import { equityTable, rangeStore } from './rangeEquity.js';
 import { createResultCache } from './resultCache.js';
+import { loadingPanelHtml, updateLoading } from './loading.js';
 
 // Each hand's mistakes are saved once worked out, so a later visit only works out new hands.
 const cache = createResultCache('quality');
@@ -121,13 +122,16 @@ export function createQualityController(allHands) {
 
   function render(mount) {
     if (!mistakesById) {
-      mount.innerHTML =
-        '<div class="panel"><h2>Play quality</h2><div class="quiz-intro">Estimating the cost of your decisions… ' +
-        progress +
-        ' of ' +
-        allHands.length +
-        ' hands.</div></div>';
-      compute(() => mount.isConnected && render(mount));
+      mount.innerHTML = loadingPanelHtml('Play quality', 'Estimating the cost of your decisions…', {
+        done: progress,
+        total: allHands.length,
+      });
+      // While working, only the progress bar moves; the tab redraws once it's done.
+      compute(() => {
+        if (!mount.isConnected) return;
+        if (mistakesById) render(mount);
+        else updateLoading(mount, progress, allHands.length);
+      });
       return;
     }
     const groups = groupByTournament(allHands);

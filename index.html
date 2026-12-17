@@ -1571,6 +1571,51 @@
           0 0 0 5px var(--accent-gold-dim);
         animation: chip-spin 1.4s linear infinite;
       }
+      .loading-text {
+        text-align: center;
+        font-size: 15px;
+      }
+      .loading-bar {
+        width: min(260px, 70vw);
+        height: 6px;
+        margin: 12px auto 0;
+        border-radius: 3px;
+        background: var(--bg-panel-2);
+        border: 1px solid var(--border);
+        overflow: hidden;
+      }
+      .loading-bar span {
+        display: block;
+        height: 100%;
+        background: var(--accent-gold);
+        transition: width 0.2s ease-out;
+      }
+      .loading-count {
+        margin-top: 4px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-faint);
+      }
+      /* A smaller chip beside the text, for a part of a panel that is still working. */
+      .loading-state.compact {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 14px;
+        padding: 12px 0;
+      }
+      .loading-state.compact .loading-chip {
+        width: 30px;
+        height: 30px;
+        border-width: 4px;
+        flex-shrink: 0;
+      }
+      .loading-state.compact .loading-text {
+        text-align: left;
+        font-size: 13px;
+      }
+      .loading-state.compact .loading-bar {
+        margin-left: 0;
+      }
       @keyframes chip-spin {
         to {
           transform: rotate(360deg);

@@ -87,6 +87,9 @@ Data flows one way:
   tested with stand-ins; `handler.js` wires in DynamoDB, SSM, SNS and the Anthropic SDK. `npm run build:lambdas` bundles it
   with esbuild (AWS SDK left external) into `infra/build/chat-lambda.zip`. The API key must never reach the browser.
   The site shows the chat only when built with `VITE_CHAT_API_URL` and login on (`render/chatPanel.js`).
+- **Slow views** show `render/loading.js`'s spinning chip and progress bar, and run their work through its `sliced`
+  helper (about 30 ms at a time) so the page keeps drawing. Push/fold results are worked out once per visit in
+  `render/pushFoldShared.js`, for both the Push/fold tab and the Review queue.
 - **`src/workers/`** holds background workers (separate threads) that run engine code off the page;
   `quality.worker.js` scores play quality from each hand's saved text.
 - **`index.html`** contains all the CSS, inline in a `<style>` block, including the color variables the render code

@@ -15,6 +15,7 @@ import {
 import { formatDateLabel, groupByTournament, groupStartDate } from '../engine/grouping.js';
 import { FORMAT_LABELS, FORMAT_ORDER } from '../engine/format.js';
 import { createTargetStore, effectiveTargets, rangeLabel, TARGET_STATS } from '../engine/targets.js';
+import { loadingHtml, updateLoading } from './loading.js';
 
 function browserStorage() {
   try {
@@ -43,8 +44,9 @@ export function createJournalController(allHands, { quality, allIns }) {
   let showAll = false;
   let luckByHand = null;
 
+  // null until the All-in EV maths has run (it starts when the journal is first shown).
   function luck() {
-    if (!luckByHand) luckByHand = new Map(allIns.results().map(r => [r.hand.id, r.luck / r.bb]));
+    if (!luckByHand && allIns.results()) luckByHand = new Map(allIns.results().map(r => [r.hand.id, r.luck / r.bb]));
     return luckByHand;
   }
 
@@ -162,8 +164,17 @@ export function createJournalController(allHands, { quality, allIns }) {
     return (
       '<div class="panel"><h2>How you felt you played vs play quality</h2><div class="quiz-intro">Play quality is the ' +
       'estimated big blinds lost to mistakes per 100 hands (lower is better), pooled over the days with each rating.' +
-      (working ? ' Working it out… ' + quality.progress() + ' of ' + allHands.length + ' hands.' : '') +
-      '</div><div class="table-scroll"><table class="hand-table"><thead><tr><th>You rated</th><th>Days</th><th>Hands</th>' +
+      '</div>' +
+      (working
+        ? '<div data-journal-quality>' +
+          loadingHtml('Estimating the cost of your decisions…', {
+            done: quality.progress(),
+            total: allHands.length,
+            compact: true,
+          }) +
+          '</div>'
+        : '') +
+      '<div class="table-scroll"><table class="hand-table"><thead><tr><th>You rated</th><th>Days</th><th>Hands</th>' +
       '<th>bb lost / 100</th></tr></thead><tbody>' +
       rows +
       '</tbody></table></div>' +
@@ -172,7 +183,15 @@ export function createJournalController(allHands, { quality, allIns }) {
     );
   }
 
-  function cardsPanel(r) {
+  function cardsPanel(r, luckWorking) {
+    if (luckWorking) {
+      const [done, total] = allIns.progress();
+      return (
+        '<div class="panel"><h2>How you felt your cards ran vs all-in luck</h2><div data-journal-luck>' +
+        loadingHtml('Working out your equity in each all-in…', { done, total, compact: true }) +
+        '</div></div>'
+      );
+    }
     const rows = RATINGS.map(
       k =>
         '<tr><td>' +
@@ -309,7 +328,20 @@ export function createJournalController(allHands, { quality, allIns }) {
     const entries = store.load();
     const mistakes = quality.mistakes();
     const working = !mistakes;
-    if (working) quality.compute(() => mount.isConnected && render(mount), 'journal');
+    // While working, only the progress bars move, so a tag being typed isn't wiped by a redraw.
+    if (working) {
+      quality.compute(() => {
+        if (!mount.isConnected) return;
+        if (quality.mistakes()) render(mount);
+        else updateLoading(mount.querySelector('[data-journal-quality]'), quality.progress(), allHands.length);
+      }, 'journal');
+    }
+    const luckWorking = !luck();
+    if (luckWorking) {
+      allIns
+        .whenReady((done, total) => updateLoading(mount.querySelector('[data-journal-luck]'), done, total))
+        .then(() => mount.isConnected && render(mount));
+    }
     const report = journalReport(days, entries, { mistakesById: mistakes, luckByHand: luck(), format });
     let h = daysPanel(entries);
     if (!report.ratedDays) {
@@ -317,7 +349,11 @@ export function createJournalController(allHands, { quality, allIns }) {
         '<div class="panel"><div class="quiz-intro">Rate a few days above and the comparisons with play quality, ' +
         'all-in luck and your stats appear here.</div></div>';
     } else {
-      h += playPanel(report, working) + cardsPanel(report) + tagsPanel(report, working) + statsPanel(report, entries);
+      h +=
+        playPanel(report, working) +
+        cardsPanel(report, luckWorking) +
+        tagsPanel(report, working) +
+        statsPanel(report, entries);
     }
     mount.innerHTML = h;
     bind(mount);

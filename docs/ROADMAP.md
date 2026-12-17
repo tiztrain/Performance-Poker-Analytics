@@ -346,3 +346,8 @@ Choices made while building without the owner present. Each can be changed; say 
   under the old meaning (e.g. "Open: UTG" meant every UTG) now applies only to seats with that many behind. The table size
   picked in Settings is remembered in this browser and not synced, as it's only a viewing choice. Heads-up, the button
   uses the button chart (45%), which is tighter than real heads-up play.
+- **Loading animations:** every view that takes more than a moment shows the start-up screen's spinning chip with a
+  progress bar, and does its work in roughly 30 ms slices so the page stays usable (longest freeze with 2,600 hands went
+  from 22s to under 0.4s). The total time is the same; moving push/fold and all-in equity into the background worker
+  would cut the wait further and is left for later. Push/fold charts are now worked out once for both the Push/fold tab
+  and the Review queue.

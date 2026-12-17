@@ -8,6 +8,13 @@ import { authEnabled, completeLoginIfRedirected, currentUser, login, logout, sig
 import { renderAccount } from './render/account.js';
 import { createCloudSync } from './render/cloudSync.js';
 import { createResultCache } from './render/resultCache.js';
+import { afterPaint, loadingHtml } from './render/loading.js';
+
+// Shows the spinning chip in the results area and waits for it to be drawn, before slow work.
+async function showWorking(message) {
+  document.getElementById('results').innerHTML = '<div class="panel">' + loadingHtml(message) + '</div>';
+  await afterPaint();
+}
 
 // ---------- Optional login ----------
 // Hidden entirely when the build has no Cognito settings (see .env.example).
@@ -31,6 +38,7 @@ document.addEventListener('click', async e => {
   const label = btn.textContent;
   btn.textContent = 'Dealing demo hands…';
   try {
+    await showWorking('Dealing about 2,600 demo hands…');
     const { demoHistoryText } = await import('./engine/demoHands.js');
     const now = new Date();
     const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
@@ -109,6 +117,7 @@ document.getElementById('analyze-btn').addEventListener('click', async () => {
   const text = document.getElementById('hh-input').value.trim();
   if (!text) return;
   try {
+    await showWorking('Reading your hands…');
     const records = recordsFromText(text);
     if (!records.length) {
       showParseError('no hands starting "CoinPoker Hand #" with a hand number were found');
