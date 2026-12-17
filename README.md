@@ -25,13 +25,14 @@ infrastructure-as-code for hosting.
 ## Using it
 
 1. Load hands: upload one or more `.txt`/`.log` exports, drag files onto the text box,
-   or paste text and click **Analyze hands**. **Load the 4-hand sample** fills the box
-   with example hands if you just want to see the output (click **Analyze hands** after).
+   or paste text and click **Analyze hands**. No hands of your own? **Try it with demo
+   data** shows about 2,600 made-up hands from 26 tournaments over two weeks (regular,
+   turbo, hyper and satellite), so every view has something in it. See "Demo data" below.
    Once the hands are analyzed, the load panel shrinks to a one-line summary so the
    results get the full width; **Add more hands** opens it again.
    Every upload is saved in this browser and merged with what you loaded before, so the
    app opens straight into your whole history next time. Loading the same file twice
-   changes nothing (hands are matched by hand number), and the sample is never saved.
+   changes nothing (hands are matched by hand number), and the demo data is never saved.
    **Clear saved history** deletes it from this browser. If the site has cloud history
    set up and you're signed in, your hands and settings also sync to your account, so
    they appear on every device you sign in on.
@@ -257,7 +258,7 @@ src/
     oauth.js       OAuth + PKCE helpers: login URLs, token request, JWT decoding - pure, tested
     session.js     redirects to Cognito, token exchange, sessionStorage
   state.js         tiny shared UI state (display mode, current rerender fn)
-  main.js          entry point - wires file input, sample-data link, unit toggle, analyze button
+  main.js          entry point - wires file input, demo-data button, unit toggle, analyze button
 ```
 
 The engine modules have no DOM dependency and are exercised directly by the test
@@ -265,6 +266,20 @@ suite; nothing under `engine/` imports anything from `render/`. This was worth d
 even for a single-user tool because it's the difference between "did I break the
 straight detector" being answerable by `npm test` in under a second, versus by
 clicking through the UI by hand after every change.
+
+## Demo data
+
+`src/engine/demoHands.js` is a small poker simulator, not a copy of real hands. Each
+made-up tournament seats Hero at a 7-max table of made-up opponents with one of four
+styles (tight, solid, loose-aggressive, "fish"), shuffles real decks, raises the blinds
+on a schedule, and plays every hand to the end with real side pots and showdowns.
+Its output is the same text as a CoinPoker export, so it goes through the normal parser.
+Hero plays a mostly solid style with a few deliberate leaks (re-raises too rarely, folds
+to flop bets too often, calls down too much), so the targets and flags have something to
+point at. A seeded random number generator makes it the same every time, and the last
+day is always today. Tests (`tests/demoHands.test.js`) check that every pot adds up chip
+for chip and that Hero's stack carries correctly from hand to hand. The demo code loads
+only when the button is clicked.
 
 ## Testing
 

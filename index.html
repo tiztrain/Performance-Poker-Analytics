@@ -898,6 +898,10 @@
 
       .sample-link {
         display: inline-block;
+        background: none;
+        border: none;
+        padding: 0;
+        font-family: inherit;
         margin-top: 10px;
         font-size: 12px;
         color: var(--text-muted);
@@ -907,6 +911,13 @@
       }
       .sample-link:hover {
         color: var(--accent-gold);
+      }
+      .demo-btn {
+        margin-top: 16px;
+      }
+      .demo-note {
+        margin-top: 6px;
+        font-size: 12px;
       }
 
       .caveat {
@@ -1515,7 +1526,7 @@
               <div class="or-divider">or paste</div>
               <textarea id="hh-input" placeholder="Paste one or more CoinPoker hand histories here..."></textarea>
               <button class="primary" id="analyze-btn">Analyze hands</button>
-              <span class="sample-link" id="load-sample">Load the 4-hand sample instead</span>
+              <button type="button" class="sample-link" data-demo>No hands yet? Try it with made-up demo data</button>
             </div>
             <div>
               <div class="caveat">
@@ -1547,6 +1558,8 @@
             <div class="empty-state">
               <div class="glyph">♠ ♥ ♦ ♣</div>
               <div>Upload or paste a hand history and click Analyze to see your stats.</div>
+              <button type="button" class="primary demo-btn" data-demo>Or try it with demo data</button>
+              <div class="demo-note">About 2,600 made-up hands from a simulated player, never saved.</div>
             </div>
           </div>
         </template>
