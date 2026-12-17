@@ -7,8 +7,16 @@
 //   putting in 20% or more of their starting stack.
 // - Committed fold: Hero folded after already putting in a third or more of their starting stack.
 // - Sizing: a postflop bet or raise (not all-in) under 25% or over 150% of the pot.
+// - Small protection bet: a flop or turn bet of 25-50% of the pot with one pair, on a wet board
+//   (two-tone or connected), where draws get a cheap price. The note adds the SPR (stack-to-pot
+//   ratio: Hero's chips behind compared with the pot) when it is under 5.
+// - River downgrade: Hero had top pair (or an overpair) on the turn, the river put an overcard on
+//   the board or completed a flush or straight draw, and Hero bet one pair anyway.
+// - Thin value: a river bet with one pair after an opponent called on both the flop and the turn of
+//   a wet board (and the hand wasn't downgraded, which has its own flag).
 
-import { postflopCategory } from './handCategories.js';
+import { boardTexture, postflopCategory, riverCompletedDraws } from './handCategories.js';
+import { bestHand, parseCard } from './cards.js';
 
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
@@ -31,8 +39,82 @@ function investedBefore(hand, street, index) {
   return total;
 }
 
+// The rank of Hero's pair when Hero holds exactly one pair made with their own cards (a pocket pair
+// or a hole card pairing the board), else null.
+function heroPairRank(heroCards, board) {
+  const ev = bestHand(heroCards, board);
+  if (!ev || ev.category !== 1) return null;
+  const pair = ev.tiebreak[0];
+  return heroCards.some(c => parseCard(c).rank === pair) ? pair : null;
+}
+
+const topRank = board => Math.max(...board.map(c => parseCard(c).rank));
+
+const boardThrough = (hand, street) =>
+  street === 'flop'
+    ? hand.board.flop
+    : street === 'turn'
+      ? [...hand.board.flop, hand.board.turn]
+      : [...hand.board.flop, hand.board.turn, hand.board.river];
+
+// The flop and turn-river flags about betting one pair on draw-heavy boards.
+function pairBetFlags(hand, flags, stack) {
+  ['flop', 'turn', 'river'].forEach(street => {
+    const acts = hand.streets[street];
+    acts.forEach((a, i) => {
+      if (a.player !== 'Hero' || (a.action !== 'bet' && a.action !== 'raise') || !(a.potBefore > 0)) return;
+      const board = boardThrough(hand, street);
+      if (!board.every(Boolean)) return;
+      const pair = heroPairRank(hand.heroCards, board);
+      if (pair === null) return;
+      const size = a.action === 'bet' ? a.amount : a.raiseBy;
+      const pct = (100 * size) / a.potBefore;
+      if (street !== 'river') {
+        const texture = boardTexture(board);
+        if (!a.allin && pct >= 25 && pct < 50 && texture.wet) {
+          const behind = stack - investedBefore(hand, street, i);
+          flags.protection.push({
+            handId: hand.id,
+            street,
+            index: i,
+            pct: Math.round(pct),
+            spr: +(behind / a.potBefore).toFixed(1),
+            twoTone: texture.twoTone,
+            connected: texture.connected,
+          });
+        }
+        return;
+      }
+      const turnBoard = boardThrough(hand, 'turn');
+      const turnPair = heroPairRank(hand.heroCards, turnBoard);
+      const wasTop = turnPair !== null && turnPair >= topRank(turnBoard);
+      const overcard = pair < topRank(board);
+      const drawsIn = riverCompletedDraws(hand.heroCards, board);
+      if (wasTop && turnPair === pair && (overcard || drawsIn)) {
+        flags.riverDowngrades.push({ handId: hand.id, street, index: i, pct: Math.round(pct), overcard, drawsIn });
+        return;
+      }
+      const calledBoth = new Set(
+        hand.streets.flop.filter(x => x.player !== 'Hero' && x.action === 'call').map(x => x.player),
+      );
+      const caller = hand.streets.turn.find(x => x.action === 'call' && calledBoth.has(x.player));
+      if (caller && boardTexture(hand.board.flop).wet) {
+        flags.thinValue.push({ handId: hand.id, street, index: i, pct: Math.round(pct), caller: caller.player });
+      }
+    });
+  });
+}
+
 export function moreFlagsForHand(hand) {
-  const flags = { missedValue: [], raiseFolds: [], committedFolds: [], sizing: [] };
+  const flags = {
+    missedValue: [],
+    raiseFolds: [],
+    committedFolds: [],
+    sizing: [],
+    protection: [],
+    riverDowngrades: [],
+    thinValue: [],
+  };
   if (!hand.heroCards || !hand.heroStartStack) return flags;
   const stack = hand.heroStartStack;
 
@@ -64,6 +146,8 @@ export function moreFlagsForHand(hand) {
       }
     }
   }
+
+  pairBetFlags(hand, flags, stack);
 
   STREETS.forEach(street => {
     const acts = hand.streets[street];
@@ -120,7 +204,15 @@ export function moreFlagsForHand(hand) {
 }
 
 export function moreFlags(hands) {
-  const out = { missedValue: [], raiseFolds: [], committedFolds: [], sizing: [] };
+  const out = {
+    missedValue: [],
+    raiseFolds: [],
+    committedFolds: [],
+    sizing: [],
+    protection: [],
+    riverDowngrades: [],
+    thinValue: [],
+  };
   hands.forEach(h => {
     const f = moreFlagsForHand(h);
     Object.keys(out).forEach(k => out[k].push(...f[k]));

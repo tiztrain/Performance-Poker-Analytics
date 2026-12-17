@@ -5,6 +5,7 @@ import { parseAll } from '../src/engine/parser.js';
 import { computeStats } from '../src/engine/stats.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
+import { WET_BOARD } from './fixtures/wetBoardHand.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
 const SMALL_BET = parseAll(
@@ -36,13 +37,16 @@ const EXPECTED_ACTION = {
   raisefold: ['fold'],
   committed: ['fold'],
   sizing: ['bet', 'raise'],
+  protect: ['bet', 'raise'],
+  downgrade: ['bet', 'raise'],
+  thinvalue: ['bet', 'raise'],
 };
 
 describe('handFlags', () => {
-  it('finds every kind of flag in the demo hands (sizing in a hand made for it)', () => {
+  it('finds every kind of flag in the demo hands (sizing and thin value in hands made for them)', () => {
     const kinds = new Set(all.map(([, f]) => f.key));
     Object.keys(EXPECTED_ACTION)
-      .filter(k => k !== 'sizing')
+      .filter(k => k !== 'sizing' && k !== 'thinvalue')
       .forEach(k => expect(kinds, k).toContain(k));
   });
 
@@ -50,6 +54,13 @@ describe('handFlags', () => {
     const f = handFlags(WEAK_CALL).find(x => x.key === 'weak');
     expect(f).toMatchObject({ street: 'turn', index: 2 });
     expect(WEAK_CALL.streets.turn[2]).toMatchObject({ player: 'Hero', action: 'call', amount: 2000 });
+  });
+
+  it('points a thin-value flag at the river bet', () => {
+    const hand = parseAll(WET_BOARD.replaceAll('Ks', '3h'))[0];
+    const f = handFlags(hand).find(x => x.key === 'thinvalue');
+    expect(f).toMatchObject({ street: 'river', index: 1, label: 'thin value' });
+    expect(hand.streets.river[1]).toMatchObject({ player: 'Hero', action: 'bet' });
   });
 
   it('points a sizing flag at the bet, with its size', () => {

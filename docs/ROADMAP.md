@@ -407,3 +407,12 @@ Choices made while building without the owner present. Each can be changed; say 
   - _Small blind flat call flag._ Hero calls an open (the only raise so far, not all-in) from the small blind. It
     fires for every hand, as a habit prompt; the note says when the big blind is still behind, when the pot is already
     multiway, and when the hand was worth a 3-bet. Not flagged: the big blind's defends and calls from other seats.
+- **Betting one pair on wet boards (from a reviewed AQ hand on Q-9-T-2-K):**
+  - _Small bet with a pair._ A flop or turn bet (or raise) of 25–50% of the pot with one pair made with Hero's own
+    cards, on a wet board: two-tone (two or more of a suit) or connected (three ranks within a straight's span). Under
+    25% is left to the unusual-size flag. The note adds the SPR when it is under 5. Two pair and better aren't
+    included, and the turn is almost always two-tone, so this flag is broad on purpose.
+  - _River downgrade (tag "hand got worse")._ Hero had top pair or an overpair on the turn, still has that one pair on
+    the river, the river put an overcard on the board or completed a flush or straight draw, and Hero bet.
+  - _Thin value._ A river bet with one pair after one opponent called both the flop and the turn of a wet flop, unless
+    the downgrade flag already covers it. It is rare in the demo (none), so it's tested on a made-up hand.

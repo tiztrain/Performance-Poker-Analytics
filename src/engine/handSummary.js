@@ -222,6 +222,17 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.protection || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(`Bet only ${f.pct}% of the pot on the ${f.street} with one pair on a draw-heavy board.`),
+    );
+  (raw.riverDowngrades || [])
+    .filter(f => f.handId === handId)
+    .forEach(() => reasons.push('Bet the river with one pair after top pair got worse on the river.'));
+  (raw.thinValue || [])
+    .filter(f => f.handId === handId)
+    .forEach(() => reasons.push('Bet one pair on the river after two calls on a draw-heavy board (thin value?).'));
   (raw.sbFlats || [])
     .filter(f => f.handId === handId)
     .forEach(() => reasons.push('Flat-called an open from the small blind (re-raise or fold is usually better).'));
