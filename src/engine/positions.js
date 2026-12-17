@@ -46,6 +46,26 @@ export function computeHandPositions(hand) {
   return positions;
 }
 
+// Order of action after the flop: Map<name, index>, 0 acts first. It starts with the seat after the
+// button and ends with the button (heads-up, the big blind acts first and the button last).
+export function postflopOrder(hand) {
+  const order = new Map();
+  if (!hand.seats || !hand.seats.length || hand.buttonSeat === null || hand.buttonSeat === undefined) return order;
+  const sorted = hand.seats.slice().sort((a, b) => a.num - b.num);
+  const btnIdx = sorted.findIndex(s => s.num === hand.buttonSeat);
+  if (btnIdx === -1) return order;
+  for (let i = 0; i < sorted.length; i++) order.set(sorted[(btnIdx + 1 + i) % sorted.length].name, i);
+  return order;
+}
+
+// True when `player` acts after every one of `others` after the flop (has position on them), false
+// when any of them acts later, null when the seats aren't known.
+export function hasPositionOn(hand, player, others) {
+  const order = postflopOrder(hand);
+  if (!order.has(player) || !others.length || others.some(o => !order.has(o))) return null;
+  return others.every(o => order.get(o) < order.get(player));
+}
+
 // ---------- Seat names explained (Settings > Ranges table picture) ----------
 // Full name and a plain-language note for each position label.
 export const POSITION_INFO = {

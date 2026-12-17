@@ -4,7 +4,8 @@
 //
 // Ranking: big blinds at stake × how serious the flag type is. The weights are judgement calls,
 // recorded in docs/ROADMAP.md section 9 so they can be changed:
-// - expensive call, weak continue, weak top pair: the call size (weight 1)
+// - expensive call, weak continue, weak top pair, 3-bet called with a dominated hand: the call size (weight 1)
+// - small isolation raise: the raise size (weight 0.2, like other sizing prompts)
 // - push/fold mistake: its cost in EV (weight 5, since it is already a loss, not just a stake)
 // - cheap fold: the pot given up (weight 0.5)
 // - preflop race: Hero's chips in the pot (weight 0.5)
@@ -42,6 +43,28 @@ export function reasonsForHand(hand, raw, extras = {}) {
         label: `Called the ${f.street} with a weak holding (${f.handClass})`,
         stake: f.callAmount / bb,
         weight: 1,
+      }),
+    );
+  (raw.calledThreeBets || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'calledThreeBet',
+        street: 'preflop',
+        label: 'Called a 3-bet with an often-dominated offsuit hand',
+        stake: f.callAmount / bb,
+        weight: 1,
+      }),
+    );
+  (raw.smallIsoRaises || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'smallIso',
+        street: 'preflop',
+        label: `Raised only ${f.sizeBB}bb over ${f.limpers === 1 ? 'a limper' : f.limpers + ' limpers'}`,
+        stake: f.sizeBB,
+        weight: 0.2,
       }),
     );
   (raw.weakTopPairs || [])
@@ -178,11 +201,13 @@ export function drillDecision(hand, reasons) {
     'bigCall',
     'weakContinue',
     'weakTopPair',
+    'calledThreeBet',
     'committedFold',
     'raiseFold',
     'cheapFold',
     'missedValue',
     'sizing',
+    'smallIso',
     'missed3b',
     'race',
     'allInSwing',
@@ -191,11 +216,11 @@ export function drillDecision(hand, reasons) {
   if (!reason) return null;
   const street = reason.street;
   let action;
-  if (reason.type === 'bigCall' || reason.type === 'weakContinue' || reason.type === 'weakTopPair')
+  if (['bigCall', 'weakContinue', 'weakTopPair', 'calledThreeBet'].includes(reason.type))
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
-  else if (reason.type === 'missedValue' || reason.type === 'sizing')
+  else if (reason.type === 'missedValue' || reason.type === 'sizing' || reason.type === 'smallIso')
     action = heroAction(hand, street, ['check', 'bet', 'raise']);
   else action = heroAction(hand, street, ['fold', 'call', 'raise', 'bet', 'check']);
   if (!action) return null;

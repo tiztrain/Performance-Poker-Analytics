@@ -7,11 +7,12 @@
 // export, so it goes through the normal parser and every view works on it.
 //
 // Hero plays a mostly solid style with a few deliberate leaks (re-raises too rarely before the
-// flop, folds to flop bets too often, calls too much with weak pairs and high cards), so the targets, flags and
+// flop, folds to flop bets too often, calls too much with weak pairs and high cards, and calls 3-bets with weak offsuit aces and kings), so the targets, flags and
 // review views have something to show. Everything comes from a seeded random number generator
 // (the same seed gives the same hands), so tests are repeatable.
 import { bestHand, compareEval, parseCard } from './cards.js';
 import { hasFlushDraw, hasOpenEndedStraightDraw } from './handCategories.js';
+import { isDominatedOffsuit } from './stats.js';
 
 // mulberry32: a tiny, fast seeded random number generator (not for security, just repeatable dice).
 function seededRandom(seed) {
@@ -117,7 +118,9 @@ function postflopStrength(cards, board) {
 // cbet: chance of betting the flop after raising preflop; fold: how readily they fold to a bet;
 // aggr: how often they bet or raise their good hands; bluff: how often they bet with nothing;
 // sticky: how much they call down with too little; curious (Hero only): the chance of calling a
-// bet with a weak pair or high card "to see it", the kind of call the weak-call flag finds.
+// bet with a weak pair or high card "to see it", the kind of call the weak-call flag finds;
+// stubborn (Hero only): the chance of calling a 3-bet with an often-dominated offsuit hand (A9o,
+// KTo and worse), the fold-to-3-bet leak.
 const STYLES = {
   nit: { open: 0.13, limp: 0, threeBet: 0.035, call: 0.06, cbet: 0.55, fold: 0.6, aggr: 0.35, bluff: 0.04, sticky: 0 },
   solid: { open: 0.21, limp: 0, threeBet: 0.07, call: 0.1, cbet: 0.65, fold: 0.48, aggr: 0.5, bluff: 0.1, sticky: 0 },
@@ -156,6 +159,7 @@ const HERO_STYLE = {
   bluff: 0.09,
   sticky: 0.1,
   curious: 0.5,
+  stubborn: 0.5,
 };
 
 // ---------- Tournaments ----------
@@ -562,6 +566,7 @@ function decidePreflop(p, ctx) {
     return { type: 'fold' };
   }
   if (raises === 2) {
+    if (st.stubborn && isDominatedOffsuit(p.cards) && rand() < st.stubborn) return { type: 'call' };
     if (s < 0.025) return { type: 'raise', to: currentBet * 2.3 };
     if (s < 0.025 + 0.07 * (1.4 - st.fold) + st.sticky * 0.1) return { type: 'call' };
     return { type: 'fold' };

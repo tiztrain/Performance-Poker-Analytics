@@ -21,13 +21,16 @@ function madeHand(hand, street) {
   return ev ? ev.name.toLowerCase() : 'a strong hand';
 }
 
-// The preflop action that put Hero's stack in (their last raise or call before the flop).
+// The preflop action that put Hero's stack in: their last raise or call before the flop, or the blind
+// they posted if that alone put them all-in.
 function commitIndex(hand) {
   const acts = hand.streets.preflop;
   for (let i = acts.length - 1; i >= 0; i--) {
     if (acts[i].player === 'Hero' && (acts[i].action === 'raise' || acts[i].action === 'call')) return i;
   }
-  return null;
+  // All in just by posting a blind: point at the post.
+  const post = acts.findIndex(a => a.player === 'Hero' && a.action === 'post');
+  return post === -1 ? null : post;
 }
 
 // Every flag on this hand, in the order its actions happened. Each is
@@ -70,7 +73,9 @@ export function handFlags(hand) {
         f.equityNeeded +
         '% that your ' +
         f.outs +
-        ' rough outs don’t cover. Worth checking whether a fold was better.',
+        ' rough outs don’t cover' +
+        (f.oop ? ', out of position (acting first on later streets makes the call harder to realise)' : '') +
+        '. Worth checking whether a fold was better.',
     ),
   );
   raw.weakTopPairs.forEach(f =>
@@ -84,12 +89,49 @@ export function handFlags(hand) {
         ' with top pair and a weak kicker (' +
         RANK_WORD[f.kicker] +
         ')' +
-        (f.multiway && f.offSuit
-          ? ', against ' + f.opponents + ' opponents, on a board with three or more of a suit you don’t hold'
-          : f.multiway
-            ? ', against ' + f.opponents + ' opponents'
-            : ', on a board with three or more of a suit you don’t hold') +
+        ', ' +
+        [
+          f.multiway ? 'against ' + f.opponents + ' opponents' : '',
+          f.offSuit ? 'on a board with three or more of a suit you don’t hold' : '',
+          f.oop ? 'out of position' : '',
+        ]
+          .filter(Boolean)
+          .join(', ') +
         '. Players who bet here often have a better kicker, a flush or more. Was folding better?',
+    ),
+  );
+  raw.calledThreeBets.forEach(f =>
+    add(
+      'dom3b',
+      f,
+      'called 3-bet',
+      'flag',
+      'You called a re-raise with an offsuit hand that a re-raising range often dominates (it shares your high card ' +
+        'with a better kicker)' +
+        [
+          f.short ? ', with only ' + f.stackBB + 'bb' : '',
+          f.squeezeBehind
+            ? ', with ' + f.squeezeBehind + ' player' + (f.squeezeBehind > 1 ? 's' : '') + ' still to act behind'
+            : '',
+          f.oop ? ', out of position' : '',
+        ].join('') +
+        '. Hands like this usually belong in the folding part of your range against a 3-bet.',
+    ),
+  );
+  raw.smallIsoRaises.forEach(f =>
+    add(
+      'isosize',
+      f,
+      'small iso raise',
+      'flag',
+      'You raised to ' +
+        f.sizeBB +
+        'bb over ' +
+        (f.limpers === 1 ? 'a limper' : f.limpers + ' limpers') +
+        (f.oop ? ', and will be out of position after the flop' : '') +
+        '. About ' +
+        f.targetBB +
+        'bb or more wins the pot more often straight away and keeps it heads-up.',
     ),
   );
   raw.cheapFolds.forEach(f =>
