@@ -20,9 +20,17 @@ import { bindChatButton, chatButtonHtml } from './chatPanel.js';
 import { fillRangeEquity, fillVillainRange } from './rangeEquity.js';
 import { bindTargetEditors, statGridHtml } from './statGrid.js';
 import { requiredEquity } from '../engine/moreFlags.js';
+import { handFlags } from '../engine/handFlags.js';
 
 // Hand-table rows drawn at a time. Thousands of rows at once made every redraw take seconds.
 const PAGE = 200;
+
+const escAttr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+// A flag shown under the action it refers to: its label, then why it was flagged.
+function flagNoteHtml(f) {
+  return '<div class="flag-note-line"><span class="tag ' + f.tone + '">⚑ ' + f.tag + '</span> ' + f.why + '</div>';
+}
 
 export function chartAndTableSkeletonHtml(showChart) {
   // The chart's bar heights always stay bb-normalized (a fair "impact" comparison across
@@ -143,7 +151,19 @@ export function bindChartAndTable(hands, mountEl) {
     function posTag(player) {
       return positions.has(player) ? ' <span class="pos-label">(' + positions.get(player) + ')</span>' : '';
     }
+    const flags = handFlags(h);
     let detailHtml = '<td colspan="5"><div class="detail-inner">';
+    if (flags.length) {
+      detailHtml +=
+        '<div class="flag-summary">⚑ ' +
+        flags.length +
+        ' flag' +
+        (flags.length === 1 ? '' : 's') +
+        ' on this hand, shown next to the action ' +
+        (flags.length === 1 ? 'it is' : 'each one is') +
+        ' about. They are prompts to review, not verdicts.</div>';
+      flags.filter(f => f.index === null).forEach(f => (detailHtml += flagNoteHtml(f)));
+    }
     detailHtml +=
       '<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;font-family:var(--mono);">Blinds this hand: ' +
       fmt(h.sb) +
@@ -174,7 +194,7 @@ export function bindChartAndTable(hands, mountEl) {
       if (street === 'river' && h.board.river)
         detailHtml +=
           '<div class="board-line">' + cardsToIconStr([...h.board.flop, h.board.turn, h.board.river]) + '</div>';
-      acts.forEach(a => {
+      acts.forEach((a, i) => {
         let line = '<span class="actor">' + a.player + '</span>' + posTag(a.player) + ': ' + a.action;
         if (a.action === 'call' || a.action === 'bet') line += ' ' + toBB(a.amount);
         if (a.action === 'raise') line += ' to ' + toBB(a.to);
@@ -197,7 +217,14 @@ export function bindChartAndTable(hands, mountEl) {
                 : '');
           }
         }
-        detailHtml += '<div class="action-line">' + line + '</div>';
+        const here = flags.filter(f => f.street === street && f.index === i);
+        detailHtml +=
+          '<div class="action-line' +
+          (here.length ? ' flagged' : '') +
+          '">' +
+          line +
+          '</div>' +
+          here.map(flagNoteHtml).join('');
       });
       detailHtml += '</div>';
     });
@@ -337,39 +364,10 @@ export function bindChartAndTable(hands, mountEl) {
           (hFormat !== 'regular' ? ' · <span class="fmt-' + hFormat + '">' + FORMAT_LABELS[hFormat] + '</span>' : '') +
           '</span>'
         : '';
-      const raceInfo = raceMap.get(h.id);
-      const raceTagText = raceInfo
-        ? raceInfo.matchups.map(m => (m.type === 'flip' ? 'flip' : 'dominated pair')).join('/')
-        : '';
-      const flagTags =
-        (flaggedMap.has(h.id)
-          ? ' <span class="tag flag">expensive call ' + flaggedMap.get(h.id).equityNeeded + '%</span>'
-          : '') +
-        (weakMap.has(h.id)
-          ? ' <span class="tag flag">weak (' +
-            [...new Set(weakMap.get(h.id).map(w => w.handClass))].join('/') +
-            ')</span>'
-          : '') +
-        (cheapFoldMap.has(h.id)
-          ? ' <span class="tag win">cheap fold ' + cheapFoldMap.get(h.id).equityNeeded + '%</span>'
-          : '') +
-        (missed3bMap.has(h.id) ? ' <span class="tag win">3b spot?</span>' : '') +
-        (raceInfo ? ' <span class="tag info">' + raceTagText + '</span>' : '') +
-        (missedValueMap.has(h.id) ? ' <span class="tag flag">missed value?</span>' : '') +
-        (raiseFoldMap.has(h.id)
-          ? ' <span class="tag flag">raise-fold ' + raiseFoldMap.get(h.id).pctStack + '%</span>'
-          : '') +
-        (committedMap.has(h.id)
-          ? ' <span class="tag flag">committed fold ' + committedMap.get(h.id).pctStack + '%</span>'
-          : '') +
-        (sizingMap.has(h.id)
-          ? ' <span class="tag info">sizing ' +
-            sizingMap
-              .get(h.id)
-              .map(b => b.pct + '%')
-              .join('/') +
-            '</span>'
-          : '');
+      // Each flag names the street it's about; hover (or open the hand) for what it means.
+      const flagTags = handFlags(h)
+        .map(f => ' <span class="tag ' + f.tone + '" title="' + escAttr(f.why) + '">' + f.tag + '</span>')
+        .join('');
 
       // A preflop fold with nothing flagged on it is the least interesting row on the page -
       // dim it so the hands actually worth looking at (flags, showdowns, later-street folds) stand out.

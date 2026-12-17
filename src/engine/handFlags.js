@@ -1,0 +1,169 @@
+// ---------- What each flag on a hand refers to ----------
+// The review flags (computeStats' raw lists and engine/moreFlags.js) say a hand is worth a look.
+// This says which of Hero's actions each flag is about (street and its place in that street's
+// actions) and why, in a sentence, so the hand table and the hand's detail can show the flag next
+// to the action itself. Like every flag, these are review prompts, not verdicts.
+
+import { computeStats } from './stats.js';
+import { bestHand } from './cards.js';
+
+const STREET_WORD = { preflop: 'before the flop', flop: 'on the flop', turn: 'on the turn', river: 'on the river' };
+
+function boardOn(hand, street) {
+  if (street === 'flop') return hand.board.flop;
+  if (street === 'turn') return [...hand.board.flop, hand.board.turn];
+  if (street === 'river') return [...hand.board.flop, hand.board.turn, hand.board.river];
+  return [];
+}
+
+function madeHand(hand, street) {
+  const ev = hand.heroCards ? bestHand(hand.heroCards, boardOn(hand, street)) : null;
+  return ev ? ev.name.toLowerCase() : 'a strong hand';
+}
+
+// The preflop action that put Hero's stack in (their last raise or call before the flop).
+function commitIndex(hand) {
+  const acts = hand.streets.preflop;
+  for (let i = acts.length - 1; i >= 0; i--) {
+    if (acts[i].player === 'Hero' && (acts[i].action === 'raise' || acts[i].action === 'call')) return i;
+  }
+  return null;
+}
+
+// Every flag on this hand, in the order its actions happened. Each is
+// { key, street, index, tag, tone, why }: key matches the hand table's filter of the same flag,
+// index is the action's position in hand.streets[street] (null if it isn't one action), tag is the
+// short label for the table, tone is the tag's colour (flag, win or info), why is the sentence.
+export function handFlags(hand) {
+  const raw = computeStats([hand]).raw;
+  const out = [];
+  const add = (key, f, tag, tone, why) =>
+    out.push({ key, street: f.street, index: f.index ?? null, tag: tag + ' · ' + f.street, tone, why });
+
+  raw.bigCalls.forEach(f =>
+    add(
+      'flagged',
+      f,
+      'expensive call',
+      'flag',
+      'You called ' +
+        STREET_WORD[f.street] +
+        ' at a price that needed ' +
+        f.equityNeeded +
+        '% equity to break even. Did your hand have that much against what they were likely to hold?',
+    ),
+  );
+  raw.weakContinues.forEach(f =>
+    add(
+      'weak',
+      f,
+      'weak call',
+      'flag',
+      'You called ' +
+        STREET_WORD[f.street] +
+        ' holding ' +
+        f.handClass.toLowerCase() +
+        ', below the second-highest board card. Worth checking whether a fold was better.',
+    ),
+  );
+  raw.cheapFolds.forEach(f =>
+    add(
+      'cheapfold',
+      f,
+      'cheap fold',
+      'win',
+      'You folded ' +
+        STREET_WORD[f.street] +
+        ' when calling needed only ' +
+        f.equityNeeded +
+        '% equity. Did you have enough outs to continue?',
+    ),
+  );
+  raw.threeBetOppsMissed.forEach(f =>
+    add(
+      'missed3b',
+      f,
+      '3-bet spot?',
+      'win',
+      'You called an open raise instead of re-raising. A prompt about your 3-bet rate, not a verdict on this hand.',
+    ),
+  );
+  raw.preflopRaces.forEach(r =>
+    r.matchups.forEach(m =>
+      add(
+        'race',
+        { street: 'preflop', index: commitIndex(hand) },
+        m.type === 'flip' ? 'coin flip' : 'pair vs bigger pair',
+        'info',
+        m.type === 'flip'
+          ? 'Your stack went in before the flop as a coin flip (about 50/50) against ' +
+              m.villain +
+              '. Was the flip needed at this stack depth?'
+          : 'Your stack went in before the flop with a pair against ' +
+              m.villain +
+              '’s bigger pair (about 20% to win). Was getting it in here needed?',
+      ),
+    ),
+  );
+  raw.missedValue.forEach(f =>
+    add(
+      'missedvalue',
+      f,
+      'missed value?',
+      'flag',
+      f.kind === 'checked'
+        ? 'You checked the river holding ' + madeHand(hand, 'river') + '. A bet could have been called by worse hands.'
+        : 'You bet only ' +
+            f.pct +
+            '% of the pot on the river holding ' +
+            madeHand(hand, 'river') +
+            '. A bigger bet could have won more.',
+    ),
+  );
+  raw.raiseFolds.forEach(f =>
+    add(
+      'raisefold',
+      f,
+      'raise-fold',
+      'flag',
+      'You raised ' +
+        STREET_WORD[f.street] +
+        ', then folded to a re-raise with ' +
+        f.pctStack +
+        '% of your stack in on that street. Was the raise or the fold the mistake?',
+    ),
+  );
+  raw.committedFolds.forEach(f =>
+    add(
+      'committed',
+      f,
+      'committed fold',
+      'flag',
+      'You folded ' +
+        STREET_WORD[f.street] +
+        ' after putting in ' +
+        f.pctStack +
+        '% of your starting stack. With that much in, the price to call is often good enough.',
+    ),
+  );
+  raw.sizing.forEach(f =>
+    add(
+      'sizing',
+      f,
+      'sizing ' + f.pct + '%',
+      'info',
+      'You ' +
+        (hand.streets[f.street][f.index] && hand.streets[f.street][f.index].action === 'raise' ? 'raised' : 'bet') +
+        ' ' +
+        f.pct +
+        '% of the pot ' +
+        STREET_WORD[f.street] +
+        ', an unusually ' +
+        (f.kind === 'small' ? 'small' : 'large') +
+        ' size. Was it on purpose?',
+    ),
+  );
+
+  const order = { preflop: 0, flop: 1, turn: 2, river: 3 };
+  return out.sort((a, b) => order[a.street] - order[b.street] || (a.index ?? 99) - (b.index ?? 99));
+}

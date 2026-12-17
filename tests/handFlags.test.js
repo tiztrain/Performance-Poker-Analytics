@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { handFlags } from '../src/engine/handFlags.js';
+import { demoHistoryText } from '../src/engine/demoHands.js';
+import { parseAll } from '../src/engine/parser.js';
+import { computeStats } from '../src/engine/stats.js';
+import { SAMPLE } from '../src/sample-hand.js';
+
+// Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
+const SMALL_BET = parseAll(
+  SAMPLE.replace('Hero: bets 891\n6c92fa0e: calls 891', 'Hero: bets 200\n6c92fa0e: calls 200'),
+)[1];
+
+// The demo history has plenty of every kind of flag.
+const hands = parseAll(demoHistoryText({ seed: 7, endDate: '2026-12-17' }));
+const flagged = hands.map(h => [h, handFlags(h)]).filter(([, f]) => f.length);
+const all = flagged.flatMap(([h, fs]) => fs.map(f => [h, f]));
+
+// The action each kind of flag must point at.
+const EXPECTED_ACTION = {
+  flagged: ['call'],
+  weak: ['call'],
+  cheapfold: ['fold'],
+  missed3b: ['call'],
+  race: ['raise', 'call'],
+  missedvalue: ['check', 'bet'],
+  raisefold: ['fold'],
+  committed: ['fold'],
+  sizing: ['bet', 'raise'],
+};
+
+describe('handFlags', () => {
+  it('finds every kind of flag in the demo hands (sizing in a hand made for it)', () => {
+    const kinds = new Set(all.map(([, f]) => f.key));
+    Object.keys(EXPECTED_ACTION)
+      .filter(k => k !== 'sizing')
+      .forEach(k => expect(kinds, k).toContain(k));
+  });
+
+  it('points a sizing flag at the bet, with its size', () => {
+    const f = handFlags(SMALL_BET).find(x => x.key === 'sizing');
+    expect(f.tag).toBe('sizing 7% · river');
+    expect(SMALL_BET.streets.river[f.index]).toMatchObject({ player: 'Hero', action: 'bet', amount: 200 });
+    expect(f.why).toContain('bet 7% of the pot on the river');
+    // The same small bet with a straight is also a missed-value prompt, on the same action.
+    const mv = handFlags(SMALL_BET).find(x => x.key === 'missedvalue');
+    expect(mv.index).toBe(f.index);
+    expect(mv.why).toContain('straight');
+  });
+
+  it("points each flag at one of Hero's own actions, of the right kind", () => {
+    all.forEach(([h, f]) => {
+      const action = h.streets[f.street][f.index];
+      expect(action, f.key + ' in ' + h.id).toBeTruthy();
+      expect(action.player).toBe('Hero');
+      expect(EXPECTED_ACTION[f.key]).toContain(action.action);
+    });
+  });
+
+  it('names the street in the tag and explains it in a sentence', () => {
+    all.forEach(([, f]) => {
+      expect(f.tag).toContain(f.street);
+      expect(f.why.length).toBeGreaterThan(40);
+      expect(['flag', 'win', 'info']).toContain(f.tone);
+    });
+  });
+
+  it('says what Hero held for missed value', () => {
+    const [, f] = all.find(([, x]) => x.key === 'missedvalue');
+    expect(f.why).toMatch(/two pair|three of a kind|trips|straight|flush|full house|quads/i);
+  });
+
+  it('matches the flags the stat panel counts', () => {
+    const raw = computeStats(hands).raw;
+    const count = key => all.filter(([, f]) => f.key === key).length;
+    expect(count('missedvalue')).toBe(raw.missedValue.length);
+    expect(count('flagged')).toBe(raw.bigCalls.length);
+    expect(count('sizing')).toBe(raw.sizing.length);
+  });
+
+  it('lists a hand’s flags in the order they happened', () => {
+    const order = { preflop: 0, flop: 1, turn: 2, river: 3 };
+    flagged.forEach(([, fs]) => {
+      for (let i = 1; i < fs.length; i++) {
+        const a = fs[i - 1];
+        const b = fs[i];
+        expect(order[a.street] * 100 + a.index).toBeLessThanOrEqual(order[b.street] * 100 + b.index);
+      }
+    });
+  });
+});
+
+describe('3-bet chances', () => {
+  it('do not count calling an all-in open, which cannot be re-raised', () => {
+    all
+      .filter(([, f]) => f.key === 'missed3b')
+      .forEach(([h]) => {
+        const open = h.streets.preflop.find(a => a.action === 'raise');
+        expect(open.allin, h.id).toBeFalsy();
+      });
+    const allInOpens = hands.filter(h => {
+      const open = h.streets.preflop.find(a => a.action === 'raise');
+      return (
+        open &&
+        open.player !== 'Hero' &&
+        open.allin &&
+        h.streets.preflop.some(a => a.player === 'Hero' && a.action === 'call')
+      );
+    });
+    expect(allInOpens.length).toBeGreaterThan(0);
+    allInOpens.forEach(h => expect(handFlags(h).some(f => f.key === 'missed3b')).toBe(false));
+  });
+});

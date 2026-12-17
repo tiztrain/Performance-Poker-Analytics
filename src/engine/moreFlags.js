@@ -43,12 +43,20 @@ export function moreFlagsForHand(hand) {
       const river = hand.streets.river;
       const anyBet = river.some(a => a.action === 'bet' || a.action === 'raise');
       const heroBet = river.find(a => a.player === 'Hero' && a.action === 'bet');
+      const heroCheck = river.findIndex(a => a.player === 'Hero' && a.action === 'check');
       if (!anyBet && river.some(a => a.player === 'Hero')) {
-        flags.missedValue.push({ handId: hand.id, street: 'river', kind: 'checked', pot: river[0].potBefore });
+        flags.missedValue.push({
+          handId: hand.id,
+          street: 'river',
+          index: heroCheck,
+          kind: 'checked',
+          pot: river[0].potBefore,
+        });
       } else if (heroBet && heroBet.amount < 0.33 * heroBet.potBefore) {
         flags.missedValue.push({
           handId: hand.id,
           street: 'river',
+          index: river.indexOf(heroBet),
           kind: 'small',
           pot: heroBet.potBefore,
           pct: Math.round((100 * heroBet.amount) / heroBet.potBefore),
@@ -74,6 +82,7 @@ export function moreFlagsForHand(hand) {
           flags.raiseFolds.push({
             handId: hand.id,
             street,
+            index: i,
             invested: onStreet,
             pctStack: Math.round((100 * onStreet) / stack),
           });
@@ -83,6 +92,7 @@ export function moreFlagsForHand(hand) {
           flags.committedFolds.push({
             handId: hand.id,
             street,
+            index: i,
             invested: total,
             pctStack: Math.round((100 * total) / stack),
           });
@@ -97,6 +107,7 @@ export function moreFlagsForHand(hand) {
           flags.sizing.push({
             handId: hand.id,
             street,
+            index: i,
             size,
             pct: Math.round(pct),
             kind: pct < 25 ? 'small' : 'large',

@@ -354,3 +354,7 @@ Choices made while building without the owner present. Each can be changed; say 
 - **Opening selection:** the page opens with no dates and no tournaments selected (asked for by the owner), so you pick
   the day to review first. With a single date in the history it starts selected, since there is nothing to choose. The
   Day comparison view keeps its own selection, which still starts with everything.
+- **Flags next to their action:** every flag now records which of Hero's actions it is about, and the hand detail shows
+  it under that action with a sentence on why. Coin flips point at Hero's last preflop raise or call (the one that put
+  the stack in). Calling an all-in open no longer counts as a 3-bet chance (it can't be re-raised), so it no longer
+  gets the "3-bet spot?" flag and no longer lowers the 3-bet stat.
