@@ -8,6 +8,7 @@ import { displayMode, currentRerender, setDisplayMode } from './state.js';
 import { authEnabled, completeLoginIfRedirected, currentUser, login, logout, signup } from './auth/session.js';
 import { renderAccount } from './render/account.js';
 import { createCloudSync } from './render/cloudSync.js';
+import { createResultCache } from './render/resultCache.js';
 
 // ---------- Optional login ----------
 // Hidden entirely when the build has no Cognito settings (see .env.example).
@@ -95,7 +96,10 @@ document.getElementById('analyze-btn').addEventListener('click', async () => {
       return;
     }
     const savedIds = new Set(await history.ids());
-    const fresh = records.filter((r, i) => !savedIds.has(r.id) && records.findIndex(x => x.id === r.id) === i);
+    // New hands, each once (a file can repeat a hand). A Set, not a search per hand: with thousands
+    // of hands, searching the list for each one took millions of comparisons.
+    const seen = new Set(savedIds);
+    const fresh = records.filter(r => !seen.has(r.id) && seen.add(r.id));
     const added = countNew([...savedIds], records);
     await history.putMany(records);
     await showHistory(`${added} new hand${added === 1 ? '' : 's'} added. `);
@@ -154,6 +158,7 @@ clearHistoryBtn.addEventListener('click', async () => {
   if (!window.confirm('Delete every hand saved in this browser? Your hand-history files are not affected.' + cloudCopy))
     return;
   await history.clear();
+  await createResultCache('quality').clear(); // saved play-quality results for those hands
   resultsEl.innerHTML = emptyResultsHtml;
   loadSummary.hidden = true;
   setLoadPanelOpen(true);

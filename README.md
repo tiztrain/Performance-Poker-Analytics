@@ -157,6 +157,9 @@ infrastructure-as-code for hosting.
   breaks, multiple games at once and so on, or your own). The tab compares your ratings
   with measured play quality and all-in luck, shows which habits go with your better
   days, and compares your key stats on good and poor days, one format at a time.
+- **Large histories:** the hand table shows 200 hands at a time ("Show more" adds the next
+  200), and play-quality results are saved in the browser, so only new hands are worked
+  out on later visits.
 - **Stack-impact chart:** bb or chips won and lost on each hand, in time order.
 - **Hand table**, with these filters:
 

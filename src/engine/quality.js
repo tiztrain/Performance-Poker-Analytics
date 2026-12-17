@@ -144,3 +144,13 @@ export function scoreHands(hands, mistakesById) {
     mistakes: decisions.length,
   };
 }
+
+// Saved results are labelled with this version, so they're worked out again when the scoring
+// changes (bump QUALITY_VERSION) or the player edits their ranges (the settings are part of it).
+export const QUALITY_VERSION = 1;
+export function qualityCacheVersion(rangeSettings) {
+  const text = JSON.stringify(rangeSettings || {});
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
+  return 'q' + QUALITY_VERSION + ':' + (h >>> 0).toString(36);
+}

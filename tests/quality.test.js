@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import table from '../src/engine/preflopEquity.json';
 import { equityLookup } from '../src/engine/pushFold.js';
 import { buildRanges } from '../src/engine/rangeModel.js';
-import { mistakesForHand, scoreHands, stageFor } from '../src/engine/quality.js';
+import { mistakesForHand, qualityCacheVersion, scoreHands, stageFor } from '../src/engine/quality.js';
 import { parseHand } from '../src/engine/parser.js';
 
 const ranges = buildRanges(equityLookup(table));
@@ -108,5 +108,13 @@ describe('scoreHands', () => {
     expect(s.stages.find(x => x.id === 'deep')).toMatchObject({ hands: 2, bbPer100: 700 });
     expect(s.costliest.map(m => m.cost)).toEqual([10, 4]);
     expect(stageFor(a)).toBe('deep');
+  });
+});
+
+describe('saved play-quality results', () => {
+  it('change version when the range settings change', () => {
+    expect(qualityCacheVersion({})).toBe(qualityCacheVersion(undefined));
+    expect(qualityCacheVersion({ open_BTN: 45 })).not.toBe(qualityCacheVersion({ open_BTN: 50 }));
+    expect(qualityCacheVersion({ open_BTN: 45 })).toBe(qualityCacheVersion({ open_BTN: 45 }));
   });
 });
