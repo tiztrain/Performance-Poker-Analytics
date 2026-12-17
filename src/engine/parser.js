@@ -31,6 +31,9 @@ export function parseHand(block) {
     board: { flop: [], turn: null, river: null },
     currentStreet: 'preflop',
     pot: 0,
+    // The pot when each street starts: preflop after antes and blinds, later streets when their
+    // cards are dealt. A street that wasn't reached has no entry. `pot` is the final pot.
+    streetPots: {},
     heroFoldedOnStreet: null, // 'preflop'|'flop'|'turn'|'river'|null if never folded
     heroInvested: 0,
     summary: { totalPot: null, heroResult: 0 },
@@ -82,6 +85,7 @@ export function parseHand(block) {
       continue;
     }
     if (line === '*** HOLE CARDS ***') {
+      hand.streetPots.preflop = hand.pot;
       continue;
     }
     if (line === '*** SHOWDOWN ***') {
@@ -95,18 +99,21 @@ export function parseHand(block) {
     if ((m = line.match(/^\*\*\* FLOP \*\*\* \[(.+)\]$/))) {
       hand.board.flop = m[1].split(' ');
       hand.currentStreet = 'flop';
+      hand.streetPots.flop = hand.pot;
       resetStreetContrib();
       continue;
     }
     if ((m = line.match(/^\*\*\* TURN \*\*\* \[.+\] \[(.+)\]$/))) {
       hand.board.turn = m[1];
       hand.currentStreet = 'turn';
+      hand.streetPots.turn = hand.pot;
       resetStreetContrib();
       continue;
     }
     if ((m = line.match(/^\*\*\* RIVER \*\*\* \[.+\] \[(.+)\]$/))) {
       hand.board.river = m[1];
       hand.currentStreet = 'river';
+      hand.streetPots.river = hand.pot;
       resetStreetContrib();
       continue;
     }

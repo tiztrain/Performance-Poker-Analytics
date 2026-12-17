@@ -80,3 +80,11 @@ export function fmtSignedTotal(chipsTotal, bbTotal) {
   if (displayMode === 'chips') return (chipsTotal >= 0 ? '+' : '') + fmt(chipsTotal);
   return (bbTotal >= 0 ? '+' : '') + bbTotal.toFixed(2) + 'bb';
 }
+
+// The pot when a street starts, for its heading in a hand's actions (empty if unknown, e.g. a
+// hand saved before the parser recorded it).
+export function streetPotHtml(hand, street) {
+  const pot = hand.streetPots && hand.streetPots[street];
+  if (pot === undefined) return '';
+  return ' <span class="street-pot">pot ' + fmtChips(pot, hand.bb) + '</span>';
+}

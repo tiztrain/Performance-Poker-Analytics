@@ -28,7 +28,7 @@ import {
 import { ALL_CELLS, cellForHand, cellName, countLive, scoreRange } from '../engine/rangeGrid.js';
 import { bindCopyButton } from './clipboard.js';
 import { bindChatButton, chatButtonHtml } from './chatPanel.js';
-import { cardsToIconStr } from './format.js';
+import { cardsToIconStr, streetPotHtml } from './format.js';
 import { rangeHeatmapHtml, villainRangeAt } from './rangeEquity.js';
 import { compareWithModel } from '../engine/rangeModel.js';
 
@@ -185,7 +185,11 @@ export function createQuizController(allHands) {
     });
     h += '</div>';
     item.streets.slice(0, streetIdx + 1).forEach(st => {
-      h += '<div class="street-block"><div class="street-name">' + STREET_LABELS[st.street] + '</div>';
+      h +=
+        '<div class="street-block"><div class="street-name">' +
+        STREET_LABELS[st.street] +
+        streetPotHtml(hand, st.street) +
+        '</div>';
       if (st.board.length) h += '<div class="board-line">' + cardsToIconStr(st.board) + '</div>';
       hand.streets[st.street].forEach(a => {
         const line = describeAction(a, hand, names, positions);

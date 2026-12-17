@@ -14,7 +14,7 @@ import { computeHandPositions } from '../engine/positions.js';
 import { formatDateLabel } from '../engine/grouping.js';
 import { bindCopyButton } from './clipboard.js';
 import { bindChatButton, chatButtonHtml } from './chatPanel.js';
-import { cardsToIconStr } from './format.js';
+import { cardsToIconStr, streetPotHtml } from './format.js';
 import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 import { pushFoldResults } from './pushFoldShared.js';
 
@@ -173,7 +173,8 @@ export function createReviewQueueController(allHands) {
               ? [...hand.board.flop, hand.board.turn, hand.board.river]
               : [];
       const acts = st === decision.street && !reveal ? hand.streets[st].slice(0, decision.index) : hand.streets[st];
-      h += '<div class="street-block"><div class="street-name">' + STREET_LABELS[st] + '</div>';
+      h +=
+        '<div class="street-block"><div class="street-name">' + STREET_LABELS[st] + streetPotHtml(hand, st) + '</div>';
       if (board.length) h += '<div class="board-line">' + cardsToIconStr(board) + '</div>';
       acts.forEach(a => {
         const line = describeAction(a, hand, names, positions);

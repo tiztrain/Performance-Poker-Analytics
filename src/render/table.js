@@ -13,6 +13,7 @@ import {
   sumNetStr,
   cardsToIconStr,
   stackChangeStyle,
+  streetPotHtml,
 } from './format.js';
 import { renderImpactChart } from './chart.js';
 import { bindCopyButton } from './clipboard.js';
@@ -190,7 +191,8 @@ export function bindChartAndTable(hands, mountEl) {
               ? !!h.board.river
               : false;
       if (!acts.length && !hasBoard) return;
-      detailHtml += '<div class="street-block"><div class="street-name">' + street + '</div>';
+      detailHtml +=
+        '<div class="street-block"><div class="street-name">' + street + streetPotHtml(h, street) + '</div>';
       if (street === 'flop' && h.board.flop.length)
         detailHtml += '<div class="board-line">' + cardsToIconStr(h.board.flop) + '</div>';
       if (street === 'turn' && h.board.turn)
@@ -249,7 +251,10 @@ export function bindChartAndTable(hands, mountEl) {
     });
     const winnerNames = Object.keys(wonByPlayer);
     if (uniqueShows.length || winnerNames.length) {
-      detailHtml += '<div class="street-block"><div class="street-name">Result</div>';
+      detailHtml +=
+        '<div class="street-block"><div class="street-name">Result <span class="street-pot">final pot ' +
+        toBB(h.pot) +
+        '</span></div>';
       winnerNames.forEach(player => {
         const shown = uniqueShows.find(s => s.player === player);
         // handClass is null for pots won without a real 5-card hand to name (no flop was

@@ -70,7 +70,7 @@ infrastructure-as-code for hosting.
   under a third of the pot), raise-fold (raising, then folding to a re-raise with 20%+
   of your stack in), committed folds (folding with a third or more of your stack in)
   and unusual bet sizes (under 25% or over 150% of the pot after the flop), each with a
-  hand-table filter. Every call in the hand detail shows the equity it needed.
+  hand-table filter. Every call in the hand detail shows the equity it needed, and each street shows the pot as it started (plus the final pot under Result).
 - **Where each flag points:** the hand table shows each flag's short name (e.g. "missed
   value?"; hover for why). Open the hand and the flagged action is
   marked with a red bar, with the flag (now naming the street) and a sentence on why it
