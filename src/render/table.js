@@ -57,6 +57,7 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="cheapfold">Flagged folds</button>' +
     '<button class="filter-btn" data-filter="missed3b">Missed 3-bet spots</button>' +
     '<button class="filter-btn" data-filter="dom3b">Called 3-bets</button>' +
+    '<button class="filter-btn" data-filter="sbflat">Small blind flat calls</button>' +
     '<button class="filter-btn" data-filter="isosize">Small iso raises</button>' +
     '<button class="filter-btn" data-filter="race">Coin flips / races</button>' +
     '<button class="filter-btn" data-filter="missedvalue">Missed value</button>' +
@@ -85,6 +86,7 @@ export function bindChartAndTable(hands, mountEl) {
     if (!weakMap.has(b.handId)) weakMap.set(b.handId, []);
     weakMap.get(b.handId).push(b);
   });
+  const sbFlatMap = new Map(s.raw.sbFlats.map(b => [b.handId, b]));
   const dom3bMap = new Map(s.raw.calledThreeBets.map(b => [b.handId, b]));
   const isoMap = new Map(s.raw.smallIsoRaises.map(b => [b.handId, b]));
   const weakTopMap = new Map(s.raw.weakTopPairs.map(b => [b.handId, b]));
@@ -106,6 +108,8 @@ export function bindChartAndTable(hands, mountEl) {
     flagged:
       'Calls where the pot odds required more than 40% equity to break even — not a verdict, just worth checking whether the hand actually had that much equity against what was likely out there.',
     weak: "Calls where your own hand was no pair at all, or a pair below the board's second-highest card (so worse than pairing the top two board ranks) — heuristic only, this doesn’t know villain’s actual range.",
+    sbflat:
+      'Opens you called from the small blind. You’re out of position for the whole hand and the big blind can still re-raise behind you, so re-raising or folding is usually better than calling.',
     dom3b:
       'Re-raises you called with an offsuit hand a re-raising range often dominates (A9o, KTo, QTo and worse), noting when you were under 50bb, a player behind could still squeeze, or you were out of position. These usually belong in the folding part of your fold-to-3-bet range.',
     isosize:
@@ -113,7 +117,7 @@ export function bindChartAndTable(hands, mountEl) {
     weaktop:
       'Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three or more of a suit you don’t hold, or out of position. Players betting there often have a better kicker, a flush or more.',
     cheapfold:
-      'Folds where you only needed under 20% equity to continue — worth checking if the hand had enough outs or blockers to be worth a look instead of an automatic fold. River folds are left out when the river completed a flush or straight draw you don’t have, since few bluffs are left then.',
+      'Folds where you only needed under 20% equity to continue — worth checking if the hand had enough outs or blockers to be worth a look instead of an automatic fold. River folds are left out when the river completed a flush or straight draw you don’t have, since few bluffs are left then, and so is any fold where your estimated equity against their range was within 5 points of what the call needed (a close decision).',
     missed3b:
       'Hands where you called an opening raise instead of re-raising — a frequency flag on your 3-bet rate, not a judgment that 3-betting was correct here.',
     race: 'Hands where you committed most of your stack preflop with no further decisions, and it showed down as either a genuine ~50/50 coinflip (pair vs. two live overcards) or your pair running into a bigger shown pair (~80/20, not really a flip but the same "was this needed" question) — flagged regardless of whether you won or lost it, since the point is reviewing the decision to get stacks in, not the result.',
@@ -222,13 +226,11 @@ export function bindChartAndTable(hands, mountEl) {
               (a.action === 'call' ? 'needed ' : 'calling needed ') +
               Math.round(need * 100) +
               '% equity</span>' +
-              (a.action === 'call'
-                ? ' <span class="range-eq" data-street="' +
-                  street +
-                  '" data-index="' +
-                  h.streets[street].indexOf(a) +
-                  '"></span>'
-                : '');
+              ' <span class="range-eq" data-street="' +
+              street +
+              '" data-index="' +
+              h.streets[street].indexOf(a) +
+              '"></span>';
           }
         }
         const here = flags.filter(f => f.street === street && f.index === i);
@@ -335,6 +337,7 @@ export function bindChartAndTable(hands, mountEl) {
       weak: weakMap,
       weaktop: weakTopMap,
       dom3b: dom3bMap,
+      sbflat: sbFlatMap,
       isosize: isoMap,
       cheapfold: cheapFoldMap,
       missed3b: missed3bMap,

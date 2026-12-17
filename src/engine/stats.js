@@ -3,7 +3,8 @@ import { parseCard, bestHand } from './cards.js';
 import { detectPreflopRace } from './races.js';
 import { moreFlags } from './moreFlags.js';
 import { hasFlushDraw, hasOpenEndedStraightDraw } from './handCategories.js';
-import { hasPositionOn } from './positions.js';
+import { computeHandPositions, hasPositionOn } from './positions.js';
+import { foldEquity } from './foldEstimate.js';
 
 // Hands worth flagging when Hero only called an open: strong value 3-bets (99+, AK, AQ, AJs, ATs,
 // KQs, KJs) and the usual 3-bet bluffs (A5s-A2s: they block aces and make wheels; K9s, KTs).
@@ -114,6 +115,10 @@ export const WEAK_CALL_MARGIN_OOP = 0.02;
 export function isoRaiseTarget(limpers, oop) {
   return 3 + (limpers - 1) + (oop ? 1 : 0);
 }
+// A cheap fold is flagged only when Hero's estimated equity beat the price by at least this much.
+// A fold with about the equity the call needed is a close decision, not a mistake.
+export const CHEAP_FOLD_MARGIN = 0.05;
+
 // Calling a 3-bet with less than this many big blinds leaves too little behind to play the hand.
 export const SHORT_3BET_CALL_BB = 50;
 
@@ -141,8 +146,9 @@ function opponentsLeft(h, street, index) {
 }
 const riverBoard = h => [...h.board.flop, h.board.turn, h.board.river];
 
-// Preflop flags that depend on position: a 3-bet called with an often-dominated offsuit hand, and
-// an isolation raise over limpers that is too small.
+// Preflop flags that depend on position: a 3-bet called with an often-dominated offsuit hand, an
+// isolation raise over limpers that is too small, and a flat call of an open from the small blind
+// (out of position all hand, with the big blind still able to squeeze: re-raise or fold instead).
 function preflopPositionFlags(h, s) {
   const acts = h.streets.preflop;
   const bb = h.bb || 0;
@@ -150,7 +156,28 @@ function preflopPositionFlags(h, s) {
   const folded = new Set();
   let raisesSoFar = 0;
   let limpers = [];
+  const heroSeat = computeHandPositions(h).get('Hero');
   acts.forEach((a, index) => {
+    if (a.player === 'Hero' && a.action === 'call' && raisesSoFar === 1 && heroSeat === 'SB' && !a.allin) {
+      const raiseIdx = acts.findIndex(x => x.action === 'raise');
+      const raise = acts[raiseIdx];
+      if (raise && !raise.allin) {
+        const actedSince = new Set(acts.slice(raiseIdx + 1, index).map(x => x.player));
+        const behind = (h.seats || [])
+          .map(x => x.name)
+          .filter(n => n !== 'Hero' && n !== raise.player && !folded.has(n) && !actedSince.has(n));
+        const callers = acts.slice(raiseIdx + 1, index).filter(x => x.action === 'call').length;
+        s.sbFlats.push({
+          handId: h.id,
+          street: 'preflop',
+          index,
+          squeezeBehind: behind.length,
+          callers,
+          worth3bet: isThreeBetCandidate(h.heroCards),
+          callAmount: a.amount,
+        });
+      }
+    }
     if (a.player === 'Hero' && a.action === 'call' && raisesSoFar >= 2) {
       const raise = [...acts.slice(0, index)].reverse().find(x => x.action === 'raise');
       if (raise && raise.player !== 'Hero' && !raise.allin && isDominatedOffsuit(h.heroCards)) {
@@ -223,6 +250,7 @@ export function computeStats(hands) {
     weakContinues: [],
     weakTopPairs: [],
     calledThreeBets: [],
+    sbFlats: [],
     smallIsoRaises: [],
     preflopRaces: [],
   };
@@ -398,8 +426,14 @@ export function computeStats(hands) {
           const potAfterCall = a.potBefore + a.toCall;
           const equityNeeded = a.toCall / potAfterCall;
           const drawsIn = street === 'river' && h.heroCards && riverCompletedDraws(h.heroCards, riverBoard(h));
-          if (equityNeeded < 0.2 && !drawsIn)
+          // Before the flop, only a fold to a raise counts: folding the small blind when nobody has
+          // raised (completing the blind looks cheap) isn't folding to a bet.
+          const facedRaise = street !== 'preflop' || h.streets.preflop.slice(0, index).some(x => x.action === 'raise');
+          const had = equityNeeded < 0.2 && !drawsIn && facedRaise ? foldEquity(h, street, index) : undefined;
+          const closeCall = typeof had === 'number' && had < equityNeeded + CHEAP_FOLD_MARGIN;
+          if (equityNeeded < 0.2 && !drawsIn && facedRaise && !closeCall)
             s.cheapFolds.push({
+              equity: typeof had === 'number' ? (had * 100).toFixed(0) : null,
               handId: h.id,
               street,
               index,

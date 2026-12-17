@@ -5,6 +5,7 @@
 // Ranking: big blinds at stake × how serious the flag type is. The weights are judgement calls,
 // recorded in docs/ROADMAP.md section 9 so they can be changed:
 // - expensive call, weak continue, weak top pair, 3-bet called with a dominated hand: the call size (weight 1)
+// - small blind flat call: the call (weight 0.5; a habit prompt more than a big mistake)
 // - small isolation raise: the raise size (weight 0.2, like other sizing prompts)
 // - push/fold mistake: its cost in EV (weight 5, since it is already a loss, not just a stake)
 // - cheap fold: the pot given up (weight 0.5)
@@ -43,6 +44,17 @@ export function reasonsForHand(hand, raw, extras = {}) {
         label: `Called the ${f.street} with a weak holding (${f.handClass})`,
         stake: f.callAmount / bb,
         weight: 1,
+      }),
+    );
+  (raw.sbFlats || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'sbFlat',
+        street: 'preflop',
+        label: 'Flat-called an open from the small blind',
+        stake: f.callAmount / bb,
+        weight: 0.5,
       }),
     );
   (raw.calledThreeBets || [])
@@ -202,6 +214,7 @@ export function drillDecision(hand, reasons) {
     'weakContinue',
     'weakTopPair',
     'calledThreeBet',
+    'sbFlat',
     'committedFold',
     'raiseFold',
     'cheapFold',
@@ -216,7 +229,7 @@ export function drillDecision(hand, reasons) {
   if (!reason) return null;
   const street = reason.street;
   let action;
-  if (['bigCall', 'weakContinue', 'weakTopPair', 'calledThreeBet'].includes(reason.type))
+  if (['bigCall', 'weakContinue', 'weakTopPair', 'calledThreeBet', 'sbFlat'].includes(reason.type))
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { parseAll } from '../src/engine/parser.js';
 import {
   computeStats,
@@ -10,6 +10,7 @@ import {
   roughOuts,
 } from '../src/engine/stats.js';
 import { bestHand } from '../src/engine/cards.js';
+import { setFoldEstimator } from '../src/engine/foldEstimate.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { DOMINATED } from './fixtures/dominatedHand.js';
@@ -232,5 +233,63 @@ describe('position in the postflop flags', () => {
   it('marks the reviewed calls as out of position (Hero checked to the bettor)', () => {
     const raw = computeStats(parseAll(DOMINATED)).raw;
     expect(raw.weakTopPairs.every(f => f.oop)).toBe(true);
+  });
+});
+
+describe('cheap folds checked against estimated equity', () => {
+  // The reviewed three-way hand with a blank river: folding there needs about 19%.
+  const blank = parseAll(DOMINATED.replaceAll('Js', '3h'));
+  afterEach(() => setFoldEstimator(null));
+
+  it('leaves out folding the small blind when nobody raised', () => {
+    const walk = `CoinPoker Hand #900000000099: NLH (100/200/25) 2026/09/15 21:00:00 AEST
+Tournament 'Test Regular' '50060' 3-max Seat #3 is the button
+Seat 1: Hero (10,000 in chips)
+Seat 2: b0b00009 (10,000 in chips)
+Seat 3: b0b00008 (10,000 in chips)
+Hero: posts ante 25
+b0b00009: posts ante 25
+b0b00008: posts ante 25
+Hero: posts small blind 100
+b0b00009: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [7c 2d]
+b0b00008: folds
+Hero: folds
+b0b00009: RETURN 100
+b0b00009 collected 275 from pot
+*** SUMMARY ***
+Total pot 275`;
+    const hand = parseAll(walk)[0];
+    expect(hand.streets.preflop.at(-1)).toMatchObject({ player: 'Hero', action: 'fold', toCall: 100 });
+    expect(computeStats([hand]).raw.cheapFolds).toHaveLength(0);
+  });
+
+  it('falls back to the price alone when no estimate is available', () => {
+    expect(computeStats(blank).raw.cheapFolds).toHaveLength(1);
+  });
+
+  it('drops a fold whose estimated equity was about what the call needed', () => {
+    setFoldEstimator(() => 0.21); // needed 19.2%: within 5 points, a close decision
+    expect(computeStats(blank).raw.cheapFolds).toHaveLength(0);
+  });
+
+  it('keeps a fold that gave up clearly more equity, and says how much', () => {
+    setFoldEstimator(() => 0.31);
+    const [f] = computeStats(blank).raw.cheapFolds;
+    expect(f).toMatchObject({ street: 'river', equityNeeded: '19.2', equity: '31' });
+  });
+});
+
+describe('small blind flat calls', () => {
+  it('flags calling an open from the small blind, noting the big blind behind and the caller', () => {
+    const raw = computeStats(parseAll(DOMINATED)).raw;
+    expect(raw.sbFlats).toEqual([
+      expect.objectContaining({ street: 'preflop', index: 6, squeezeBehind: 1, callers: 1, worth3bet: false }),
+    ]);
+  });
+
+  it('leaves calls from other seats alone', () => {
+    expect(computeStats(parseAll(MULTIWAY)).raw.sbFlats).toHaveLength(0); // button call
   });
 });
