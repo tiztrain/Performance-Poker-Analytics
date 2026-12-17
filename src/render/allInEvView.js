@@ -7,6 +7,7 @@ import { allInEv, findAllIn, summarizeAllIns } from '../engine/allInEv.js';
 import { anonymizePlayers } from '../engine/handSummary.js';
 import { handSortKey } from '../engine/grouping.js';
 import { amountLabel, cardsToIconStr, fmtSigned, fmtSignedTotal } from './format.js';
+import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
 const STREET_LABELS = { preflop: 'Preflop', flop: 'Flop', turn: 'Turn' };
 
@@ -17,18 +18,37 @@ export function createAllInController(allHands) {
   // Cheap check up front (no equity maths) so the tab label can show a count.
   const spots = sorted.map(h => ({ hand: h, spot: findAllIn(h) })).filter(x => x.spot);
   let computed = null;
+  let running = null; // the promise while the equity maths runs
+  let progress = 0;
+  const watchers = new Set(); // progress callbacks from tabs waiting on this
 
-  function compute() {
-    if (computed) return computed;
-    const results = [];
-    const skipped = [];
-    spots.forEach(({ hand, spot }) => {
-      if (spot.skipped) skipped.push({ hand, reason: spot.skipped, street: spot.street });
-      else results.push(allInEv(hand));
-    });
-    computed = { results, skipped, summary: summarizeAllIns(results) };
-    return computed;
+  // The equity maths, in slices so the page keeps drawing. Trends and the Day journal use the
+  // results too, so they wait on the same run.
+  function whenReady(onProgress) {
+    if (onProgress) watchers.add(onProgress);
+    if (!running) {
+      running = (async () => {
+        await afterPaint();
+        const results = [];
+        const skipped = [];
+        await sliced(
+          spots,
+          ({ hand, spot }) => {
+            if (spot.skipped) skipped.push({ hand, reason: spot.skipped, street: spot.street });
+            else results.push(allInEv(hand));
+          },
+          done => {
+            progress = done;
+            watchers.forEach(w => w(done, spots.length));
+          },
+        );
+        computed = { results, skipped, summary: summarizeAllIns(results) };
+        watchers.clear();
+      })();
+    }
+    return running;
   }
+  let liveMount = null;
 
   function pct(x) {
     return Math.round(x * 1000) / 10 + '%';
@@ -110,7 +130,18 @@ export function createAllInController(allHands) {
   }
 
   function render(mount) {
-    const { results, skipped, summary } = compute();
+    liveMount = mount;
+    if (!computed) {
+      mount.innerHTML = loadingPanelHtml('All-in EV', 'Working out your equity in each all-in…', {
+        done: progress,
+        total: spots.length,
+      });
+      whenReady((done, total) => updateLoading(liveMount, done, total)).then(
+        () => liveMount.isConnected && render(liveMount),
+      );
+      return;
+    }
+    const { results, skipped, summary } = computed;
     let h = summaryHtml(summary, skipped.length);
     if (results.length) {
       h +=
@@ -142,5 +173,12 @@ export function createAllInController(allHands) {
     mount.innerHTML = h;
   }
 
-  return { render, spotCount: spots.length, results: () => compute().results };
+  return {
+    render,
+    spotCount: spots.length,
+    // null until worked out; call whenReady to start it and wait.
+    results: () => (computed ? computed.results : null),
+    whenReady,
+    progress: () => [progress, spots.length],
+  };
 }

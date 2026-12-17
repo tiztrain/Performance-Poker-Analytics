@@ -21,6 +21,7 @@ import { FORMAT_LABELS, FORMAT_ORDER } from '../engine/format.js';
 import { createTargetStore, effectiveTargets, TARGET_STATS } from '../engine/targets.js';
 import { createQuizStore } from '../engine/quiz.js';
 import { bindLineCharts, lineChartHtml, SERIES_COLORS } from './trendChart.js';
+import { loadingHtml, updateLoading } from './loading.js';
 
 const QUIZ_MODE_LABELS = {
   'simple-every': 'Simple, every street',
@@ -79,11 +80,22 @@ export function createTrendsController(allHands, { quality, allIns }) {
       ROLLING_TOURNAMENTS +
       ' tournaments.';
     if (!mistakes) {
-      quality.compute(() => mount.isConnected && render(mount), 'trends');
+      // While working, only the progress bar moves; the whole view redraws once it's done.
+      quality.compute(() => {
+        if (!mount.isConnected) return;
+        if (quality.mistakes()) render(mount);
+        else updateLoading(mount.querySelector('[data-trend-quality]'), quality.progress(), allHands.length);
+      }, 'trends');
       return panel(
         'Play quality over time',
         intro,
-        '<div class="caveat">Estimating… ' + quality.progress() + ' of ' + allHands.length + ' hands.</div>',
+        '<div data-trend-quality>' +
+          loadingHtml('Estimating the cost of your decisions…', {
+            done: quality.progress(),
+            total: allHands.length,
+            compact: true,
+          }) +
+          '</div>',
       );
     }
     const pts = qualitySeries(groups, mistakes);
@@ -114,12 +126,25 @@ export function createTrendsController(allHands, { quality, allIns }) {
     );
   }
 
-  function luckPanel() {
-    const pts = luckSeries(allIns.results());
+  function luckPanel(mount) {
     const intro =
       'Running totals over every measured all-in (the All-in EV tab), in big blinds. <b>Expected</b> is what your ' +
       'all-ins were worth on average; <b>actual</b> is what happened. The gap between them is luck, which evens out ' +
       'over time; the expected line is the one your decisions control.';
+    if (!allIns.results()) {
+      allIns
+        .whenReady((done, total) => updateLoading(mount.querySelector('[data-trend-luck]'), done, total))
+        .then(() => mount.isConnected && render(mount));
+      const [done, total] = allIns.progress();
+      return panel(
+        'All-in luck over time',
+        intro,
+        '<div data-trend-luck>' +
+          loadingHtml('Working out your equity in each all-in…', { done, total, compact: true }) +
+          '</div>',
+      );
+    }
+    const pts = luckSeries(allIns.results());
     if (!pts.length)
       return panel('All-in luck over time', intro, '<div class="quiz-intro">No measured all-ins yet.</div>');
     const last = pts[pts.length - 1];
@@ -331,7 +356,7 @@ export function createTrendsController(allHands, { quality, allIns }) {
   function render(mount) {
     lastMount = mount;
     width = Math.max(300, Math.min(1100, (mount.clientWidth || 960) - 40));
-    mount.innerHTML = qualityPanel(mount) + luckPanel() + quizPanel() + statsPanel();
+    mount.innerHTML = qualityPanel(mount) + luckPanel(mount) + quizPanel() + statsPanel();
     bindLineCharts(mount);
     const on = (attr, fn) =>
       mount.querySelectorAll('[' + attr + ']').forEach(b =>

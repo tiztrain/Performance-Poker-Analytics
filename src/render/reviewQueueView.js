@@ -8,14 +8,15 @@
 import { computeStats } from '../engine/stats.js';
 import { buildQueue, createReviewStore, drillDecision, isDue } from '../engine/reviewQueue.js';
 import { allInEv, findAllIn } from '../engine/allInEv.js';
-import { createPushFoldChecker, findPushFoldSpot } from '../engine/pushFoldSpots.js';
-import { equityLookup } from '../engine/pushFold.js';
+import { findPushFoldSpot } from '../engine/pushFoldSpots.js';
 import { anonymizePlayers, describeAction, handToClaudeText } from '../engine/handSummary.js';
 import { computeHandPositions } from '../engine/positions.js';
 import { formatDateLabel } from '../engine/grouping.js';
 import { bindCopyButton } from './clipboard.js';
 import { bindChatButton, chatButtonHtml } from './chatPanel.js';
 import { cardsToIconStr } from './format.js';
+import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
+import { pushFoldResults } from './pushFoldShared.js';
 
 const WORDS = { fold: 'Fold', call: 'Call', raise: 'Raise', shove: 'Shove all-in', check: 'Check', bet: 'Bet' };
 const STREET_LABELS = { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River' };
@@ -33,29 +34,32 @@ export function createReviewQueueController(allHands) {
   const store = createReviewStore(browserStorage());
   let queue = null;
   let working = false;
+  let liveMount = null; // the tab's current mount, so work finishing after a redraw lands in it
+  let progress = [0, 1];
   let showReviewed = false;
   let drill = null; // { item, decision, choice } while drilling
   let dueRun = false; // drilling through the due list one after another
 
-  async function compute(onDone) {
+  // Progress counts all-ins and push/fold spots together, the two slow parts.
+  async function compute(onDone, onProgress) {
     if (working) return;
     working = true;
+    await afterPaint();
     const raw = computeStats(allHands).raw;
-    const allIn = new Map();
-    allHands.forEach(h => {
+    const allInHands = allHands.filter(h => {
       const spot = findAllIn(h);
-      if (spot && !spot.skipped) allIn.set(h.id, allInEv(h, { samples: 5000 }));
+      return spot && !spot.skipped;
     });
-    const pushFold = new Map();
     const pfHands = allHands.filter(h => findPushFoldSpot(h));
-    if (pfHands.length) {
-      const table = (await import('../engine/preflopEquity.json')).default;
-      const check = createPushFoldChecker(equityLookup(table));
-      for (let i = 0; i < pfHands.length; i++) {
-        pushFold.set(pfHands[i].id, check(pfHands[i]));
-        if (i % 20 === 19) await new Promise(r => setTimeout(r, 0));
-      }
-    }
+    const total = allInHands.length + pfHands.length;
+    const allIn = new Map();
+    await sliced(
+      allInHands,
+      h => allIn.set(h.id, allInEv(h, { samples: 5000 })),
+      done => onProgress(done, total),
+    );
+    const pfResults = await pushFoldResults(pfHands, done => onProgress(allInHands.length + done, total));
+    const pushFold = new Map(pfHands.map((h, i) => [h.id, pfResults[i]]));
     queue = buildQueue(allHands, raw, { pushFold, allIn });
     onDone();
   }
@@ -272,9 +276,18 @@ export function createReviewQueueController(allHands) {
 
   function render(mount) {
     if (!queue) {
-      mount.innerHTML =
-        '<div class="panel"><h2>Review queue</h2><div class="quiz-intro">Ranking your flagged hands…</div></div>';
-      compute(() => mount.isConnected && render(mount));
+      liveMount = mount;
+      mount.innerHTML = loadingPanelHtml('Review queue', 'Ranking your flagged hands…', {
+        done: progress[0],
+        total: progress[1],
+      });
+      compute(
+        () => liveMount.isConnected && render(liveMount),
+        (done, total) => {
+          progress = [done, total];
+          updateLoading(liveMount, done, total);
+        },
+      );
       return;
     }
     mount.innerHTML = drill ? drillHtml() : listHtml();

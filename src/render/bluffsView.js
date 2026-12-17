@@ -8,6 +8,7 @@ import { analyseBets, breakEvenFold, spotQuality, summarizeBluffs, verdict } fro
 import { handSortKey } from '../engine/grouping.js';
 import { currentRanges } from './rangeEquity.js';
 import { cardsToIconStr, fmtSigned, fmtSignedTotal } from './format.js';
+import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
 const KIND_LABELS = { value: 'Value', thin: 'Thin value', semiBluff: 'Semi-bluff', bluff: 'Bluff' };
 const CONDITION_LABELS = {
@@ -23,19 +24,26 @@ const pct = x => (x === null || x === undefined ? '–' : Math.round(x * 100) + 
 export function createBluffsController(allHands) {
   let bets = null;
   let working = false;
+  let liveMount = null; // the tab's current mount, so work finishing after a redraw lands in it
+  let progress = 0;
 
   async function compute(done) {
     if (working) return;
     working = true;
+    await afterPaint();
     const ranges = await currentRanges();
     const sorted = allHands
       .slice()
       .sort((a, b) => (handSortKey(a) < handSortKey(b) ? -1 : handSortKey(a) > handSortKey(b) ? 1 : 0));
     const out = [];
-    for (let i = 0; i < sorted.length; i++) {
-      out.push(...analyseBets(sorted[i], ranges));
-      if (i % 25 === 24) await new Promise(r => setTimeout(r, 0)); // keep the page responsive
-    }
+    await sliced(
+      sorted,
+      h => out.push(...analyseBets(h, ranges)),
+      n => {
+        progress = n;
+        updateLoading(liveMount, n, sorted.length);
+      },
+    );
     bets = out;
     done();
   }
@@ -153,10 +161,13 @@ export function createBluffsController(allHands) {
   }
 
   function render(mount) {
+    liveMount = mount;
     if (!bets) {
-      mount.innerHTML =
-        '<div class="panel"><h2>Bluffs</h2><div class="quiz-intro">Classifying your bets against estimated ranges…</div></div>';
-      compute(() => mount.isConnected && render(mount));
+      mount.innerHTML = loadingPanelHtml('Bluffs', 'Classifying your bets against estimated ranges…', {
+        done: progress,
+        total: allHands.length,
+      });
+      compute(() => liveMount.isConnected && render(liveMount));
       return;
     }
     const s = summarizeBluffs(bets);

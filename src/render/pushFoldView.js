@@ -5,12 +5,13 @@
 // With a tournament's payouts pasted in, each spot also gets an ICM (Independent Chip Model: prize-
 // money) verdict from engine/icm.js, treating the players at the table as the whole field.
 
-import { createPushFoldChecker, findPushFoldSpot, summarizePushFold } from '../engine/pushFoldSpots.js';
-import { equityLookup } from '../engine/pushFold.js';
+import { findPushFoldSpot, summarizePushFold } from '../engine/pushFoldSpots.js';
 import { cellName } from '../engine/rangeGrid.js';
 import { formatDateLabel, groupByTournament, groupStartDate, handSortKey } from '../engine/grouping.js';
 import { createPayoutStore, icmPushFold, parsePayouts, payoutsFor } from '../engine/icm.js';
 import { amountLabel, fmtSigned, fmtSignedTotal } from './format.js';
+import { afterPaint, loadingPanelHtml, updateLoading } from './loading.js';
+import { pushFoldLookup, pushFoldResults } from './pushFoldShared.js';
 
 const ACTION_WORDS = { shove: 'Shove', call: 'Call', fold: 'Fold' };
 
@@ -39,6 +40,8 @@ export function createPushFoldController(allHands) {
   const candidates = sorted.filter(h => findPushFoldSpot(h));
   let results = null;
   let working = false;
+  let liveMount = null; // the tab's current mount, so work finishing after a redraw lands in it
+  let progress = [0, 0];
   let openId = null;
   let eqLookup = null;
   let editing = null; // tournament key whose payout editor is open
@@ -60,19 +63,13 @@ export function createPushFoldController(allHands) {
     return icmCache.get(key);
   }
 
-  async function compute(onDone) {
+  // Shared with the Review queue (pushFoldShared.js), so whichever opens second is instant.
+  async function compute(onDone, onProgress) {
     if (working) return;
     working = true;
-    // The table is a separate file, loaded only when this tab is used.
-    const table = (await import('../engine/preflopEquity.json')).default;
-    eqLookup = equityLookup(table);
-    const check = createPushFoldChecker(eqLookup);
-    const out = [];
-    for (let i = 0; i < candidates.length; i++) {
-      out.push(check(candidates[i]));
-      if (i % 20 === 19) await new Promise(r => setTimeout(r, 0)); // keep the page responsive
-    }
-    results = out;
+    await afterPaint();
+    eqLookup = await pushFoldLookup();
+    results = await pushFoldResults(candidates, onProgress);
     onDone();
   }
 
@@ -364,13 +361,18 @@ export function createPushFoldController(allHands) {
       return;
     }
     if (!results) {
-      mount.innerHTML =
-        '<div class="panel"><h2>Push/fold</h2><div class="quiz-intro">Working out the chart for each of your ' +
-        candidates.length +
-        ' push/fold spots…</div></div>';
-      compute(() => {
-        if (mount.isConnected) render(mount);
+      liveMount = mount;
+      mount.innerHTML = loadingPanelHtml('Push/fold', 'Working out the chart for each of your push/fold spots…', {
+        done: progress[0],
+        total: candidates.length,
       });
+      compute(
+        () => liveMount.isConnected && render(liveMount),
+        (done, total) => {
+          progress = [done, total];
+          updateLoading(liveMount, done, total);
+        },
+      );
       return;
     }
     const s = summarizePushFold(results);

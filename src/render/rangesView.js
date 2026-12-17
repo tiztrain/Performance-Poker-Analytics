@@ -8,6 +8,7 @@ import { ALL_CELLS, cellName } from '../engine/rangeGrid.js';
 import { RANGE_SPECS, rangeShare, buildRanges, openKeyFor, playersBehind } from '../engine/rangeModel.js';
 import { POSITION_INFO, tableSeats } from '../engine/positions.js';
 import { equityTable, invalidateRanges, rangeStore } from './rangeEquity.js';
+import { loadingPanelHtml } from './loading.js';
 
 // The table size shown is remembered in this browser only (a viewing choice, so it isn't synced).
 const SIZE_KEY = 'rangeTableSize.v1';
@@ -141,8 +142,7 @@ export function createRangesController() {
 
   function render(mount) {
     if (!defaults) {
-      mount.innerHTML =
-        '<div class="panel"><h2>Ranges</h2><div class="quiz-intro">Loading the range charts…</div></div>';
+      mount.innerHTML = loadingPanelHtml('Ranges', 'Loading the range charts…');
       load(() => mount.isConnected && render(mount));
       return;
     }
