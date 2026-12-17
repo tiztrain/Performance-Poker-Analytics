@@ -7,7 +7,7 @@
 // export, so it goes through the normal parser and every view works on it.
 //
 // Hero plays a mostly solid style with a few deliberate leaks (re-raises too rarely before the
-// flop, folds to flop bets too often, calls down too much on the river), so the targets, flags and
+// flop, folds to flop bets too often, calls too much with weak pairs and high cards), so the targets, flags and
 // review views have something to show. Everything comes from a seeded random number generator
 // (the same seed gives the same hands), so tests are repeatable.
 import { bestHand, compareEval, parseCard } from './cards.js';
@@ -116,7 +116,8 @@ function postflopStrength(cards, board) {
 // share a fish just calls with; threeBet and call: shares that re-raise or call an open;
 // cbet: chance of betting the flop after raising preflop; fold: how readily they fold to a bet;
 // aggr: how often they bet or raise their good hands; bluff: how often they bet with nothing;
-// sticky: how much they call down with too little.
+// sticky: how much they call down with too little; curious (Hero only): the chance of calling a
+// bet with a weak pair or high card "to see it", the kind of call the weak-call flag finds.
 const STYLES = {
   nit: { open: 0.13, limp: 0, threeBet: 0.035, call: 0.06, cbet: 0.55, fold: 0.6, aggr: 0.35, bluff: 0.04, sticky: 0 },
   solid: { open: 0.21, limp: 0, threeBet: 0.07, call: 0.1, cbet: 0.65, fold: 0.48, aggr: 0.5, bluff: 0.1, sticky: 0 },
@@ -154,6 +155,7 @@ const HERO_STYLE = {
   aggr: 0.5,
   bluff: 0.09,
   sticky: 0.1,
+  curious: 0.5,
 };
 
 // ---------- Tournaments ----------
@@ -586,6 +588,9 @@ function decidePostflop(p, ctx) {
   if (ctx.raises <= 2 && ctx.othersCanAct) {
     if (s >= 0.74 && rand() < 0.3 + 0.35 * st.aggr) return { type: 'raise', to: currentBet * (2.6 + rand() * 0.6) };
     if (s < 0.3 && ctx.raises === 1 && rand() < st.bluff * 0.6) return { type: 'raise', to: currentBet * 3 };
+  }
+  if (st.curious && s >= 0.18 && s < 0.45 && odds > 0.2 && rand() < st.curious) {
+    return { type: 'call' };
   }
   const riverSticky = streetName === 'river' ? st.sticky : st.sticky * 0.4;
   let threshold =

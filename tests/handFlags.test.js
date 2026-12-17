@@ -35,10 +35,10 @@ const EXPECTED_ACTION = {
 };
 
 describe('handFlags', () => {
-  it('finds every kind of flag in the demo hands (sizing and weak calls in hands made for them)', () => {
+  it('finds every kind of flag in the demo hands (sizing in a hand made for it)', () => {
     const kinds = new Set(all.map(([, f]) => f.key));
     Object.keys(EXPECTED_ACTION)
-      .filter(k => k !== 'sizing' && k !== 'weak')
+      .filter(k => k !== 'sizing')
       .forEach(k => expect(kinds, k).toContain(k));
   });
 
