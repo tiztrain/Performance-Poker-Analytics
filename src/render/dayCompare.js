@@ -82,13 +82,7 @@ export function dayComparisonHtml(groups, selectedFormats, selectedDayDates) {
   if (order.length < 1) {
     return '<div class="panel"><div class="empty-state" style="padding:30px 20px;">No hands match the current format/date selection.</div></div>';
   }
-  if (order.length === 1) {
-    return (
-      '<div class="panel"><div class="empty-state" style="padding:30px 20px;">Only one date (' +
-      formatDateLabel(order[0]) +
-      ') matches the current filter - nothing to compare it to. Select another date above.</div></div>'
-    );
-  }
+  // A single date still gets its row, so you can pick one day and read its results.
   order.sort();
   const allFilteredHands = Object.values(byDate).flat();
   // Rolling summary across every hand in the currently selected format(s) - a fixed overall
@@ -101,7 +95,8 @@ export function dayComparisonHtml(groups, selectedFormats, selectedDayDates) {
     (allFilteredHands.length === 1 ? '' : 's') +
     ' loaded across ' +
     order.length +
-    ' dates</div>' +
+    (order.length === 1 ? ' date' : ' dates') +
+    '</div>' +
     '<div class="summary-value ' +
     totalNetClass +
     '">' +
