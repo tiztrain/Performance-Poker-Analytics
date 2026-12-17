@@ -9,7 +9,8 @@
 //    limp, call an open, 3-bet, call a 3-bet, 4-bet, or check the big blind.
 // 3. After the flop, every villain action re-weights each possible holding by its hand category
 //    (strong, top pair, weaker pair, draw, nothing): big bets keep strong hands, draws and some
-//    bluffs; calls keep pairs and draws; checks make the strongest hands less likely.
+//    bluffs; calls keep pairs and draws; checks make the strongest hands less likely. A bet or
+//    raise into two or more players narrows further (MULTIWAY_BET_WEIGHTS).
 // Equity against the range is then estimated by random sampling (Monte Carlo).
 // Weights and percentages are recorded in docs/ROADMAP.md section 9.
 
@@ -157,6 +158,22 @@ export const ACTION_WEIGHTS = {
   check: { strong: 0.5, topPair: 0.8, weakPair: 1, draw: 0.9, nothing: 1 },
 };
 
+// A bet or raise into two or more opponents is stronger than one into a single player (someone is
+// likely to call), so it keeps fewer weak hands and bluffs, on top of ACTION_WEIGHTS.
+export const MULTIWAY_BET_WEIGHTS = { strong: 1, topPair: 0.7, weakPair: 0.4, draw: 0.7, nothing: 0.4 };
+
+// Players other than `player` who haven't folded before action `index` on `street`.
+function othersInHand(hand, player, street, index) {
+  const folded = new Set();
+  for (const st of ['preflop', 'flop', 'turn', 'river']) {
+    const acts = hand.streets[st];
+    const upto = st === street ? index : acts.length;
+    for (let i = 0; i < upto; i++) if (acts[i].action === 'fold') folded.add(acts[i].player);
+    if (st === street) break;
+  }
+  return hand.seats.filter(s => s.name !== player && !folded.has(s.name)).length;
+}
+
 function actionKind(a) {
   if (a.action === 'raise') return 'raise';
   if (a.action === 'bet') return a.potBefore > 0 && a.amount / a.potBefore >= 0.6 ? 'bigBet' : 'smallBet';
@@ -199,7 +216,11 @@ export function villainCombos(hand, villain, ranges, street, index, dead) {
       const kind = actionKind(a);
       if (!kind) continue;
       const weights = ACTION_WEIGHTS[kind];
-      combos = combos.map(c => ({ ...c, w: c.w * weights[postflopCategory(c.cards, board)] }));
+      const multi = kind !== 'call' && kind !== 'check' && othersInHand(hand, villain, st, i) >= 2;
+      combos = combos.map(c => {
+        const cat = postflopCategory(c.cards, board);
+        return { ...c, w: c.w * weights[cat] * (multi ? MULTIWAY_BET_WEIGHTS[cat] : 1) };
+      });
     }
     if (st === street) break;
   }

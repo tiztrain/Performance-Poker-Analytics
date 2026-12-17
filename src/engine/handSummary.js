@@ -221,6 +221,9 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.weakTopPairs || [])
+    .filter(f => f.handId === handId)
+    .forEach(f => reasons.push(`Called on the ${f.street} with top pair and a weak kicker.`));
   raw.cheapFolds
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Folded on the ${f.street} when calling needed only ${f.equityNeeded}% equity.`));

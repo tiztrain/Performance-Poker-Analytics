@@ -35,6 +35,8 @@ function commitIndex(hand) {
 // index is the action's position in hand.streets[street] (null if it isn't one action), label is
 // the short name for the hand table's row (e.g. "missed value?"), tag adds the street for the hand's
 // detail ("missed value? · river"), tone is the tag's colour (flag, win or info), why is the sentence.
+const RANK_WORD = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9' };
+
 export function handFlags(hand) {
   const raw = computeStats([hand]).raw;
   const out = [];
@@ -71,6 +73,25 @@ export function handFlags(hand) {
         ' rough outs don’t cover. Worth checking whether a fold was better.',
     ),
   );
+  raw.weakTopPairs.forEach(f =>
+    add(
+      'weaktop',
+      f,
+      'weak top pair',
+      'flag',
+      'You called ' +
+        STREET_WORD[f.street] +
+        ' with top pair and a weak kicker (' +
+        RANK_WORD[f.kicker] +
+        ')' +
+        (f.multiway && f.offSuit
+          ? ', against ' + f.opponents + ' opponents, on a board with three or more of a suit you don’t hold'
+          : f.multiway
+            ? ', against ' + f.opponents + ' opponents'
+            : ', on a board with three or more of a suit you don’t hold') +
+        '. Players who bet here often have a better kicker, a flush or more. Was folding better?',
+    ),
+  );
   raw.cheapFolds.forEach(f =>
     add(
       'cheapfold',
@@ -81,7 +102,9 @@ export function handFlags(hand) {
         STREET_WORD[f.street] +
         ' when calling needed only ' +
         f.equityNeeded +
-        '% equity. Did you have enough outs to continue?',
+        (f.street === 'river'
+          ? '% equity. Could they have been bluffing often enough to make a call pay?'
+          : '% equity. Did you have enough outs to continue?'),
     ),
   );
   raw.threeBetOppsMissed.forEach(f =>

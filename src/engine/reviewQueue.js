@@ -4,7 +4,7 @@
 //
 // Ranking: big blinds at stake × how serious the flag type is. The weights are judgement calls,
 // recorded in docs/ROADMAP.md section 9 so they can be changed:
-// - expensive call, weak continue: the call size (weight 1)
+// - expensive call, weak continue, weak top pair: the call size (weight 1)
 // - push/fold mistake: its cost in EV (weight 5, since it is already a loss, not just a stake)
 // - cheap fold: the pot given up (weight 0.5)
 // - preflop race: Hero's chips in the pot (weight 0.5)
@@ -40,6 +40,17 @@ export function reasonsForHand(hand, raw, extras = {}) {
         type: 'weakContinue',
         street: f.street,
         label: `Called the ${f.street} with a weak holding (${f.handClass})`,
+        stake: f.callAmount / bb,
+        weight: 1,
+      }),
+    );
+  (raw.weakTopPairs || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'weakTopPair',
+        street: f.street,
+        label: `Called the ${f.street} with top pair and a weak kicker`,
         stake: f.callAmount / bb,
         weight: 1,
       }),
@@ -166,6 +177,7 @@ export function drillDecision(hand, reasons) {
     'pushFold',
     'bigCall',
     'weakContinue',
+    'weakTopPair',
     'committedFold',
     'raiseFold',
     'cheapFold',
@@ -179,7 +191,8 @@ export function drillDecision(hand, reasons) {
   if (!reason) return null;
   const street = reason.street;
   let action;
-  if (reason.type === 'bigCall' || reason.type === 'weakContinue') action = heroAction(hand, street, ['call']);
+  if (reason.type === 'bigCall' || reason.type === 'weakContinue' || reason.type === 'weakTopPair')
+    action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
   else if (reason.type === 'missedValue' || reason.type === 'sizing')

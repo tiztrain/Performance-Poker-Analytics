@@ -25,6 +25,7 @@ const all = flagged.flatMap(([h, fs]) => fs.map(f => [h, f]));
 const EXPECTED_ACTION = {
   flagged: ['call'],
   weak: ['call'],
+  weaktop: ['call'],
   cheapfold: ['fold'],
   missed3b: ['call'],
   race: ['raise', 'call'],

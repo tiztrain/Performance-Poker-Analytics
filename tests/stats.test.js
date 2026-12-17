@@ -1,9 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { parseAll } from '../src/engine/parser.js';
-import { computeStats, isThreeBetCandidate, roughOuts } from '../src/engine/stats.js';
+import {
+  computeStats,
+  dominatedTopPair,
+  isThreeBetCandidate,
+  riverCompletedDraws,
+  roughOuts,
+} from '../src/engine/stats.js';
 import { bestHand } from '../src/engine/cards.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
+import { DOMINATED } from './fixtures/dominatedHand.js';
 
 describe('computeStats (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -126,5 +133,42 @@ describe('missed 3-bets', () => {
     ['Ts 6s', '8c 8d', 'Ah Jd', 'Kh Qd', 'Jh Th', '7d 6d'].forEach(h =>
       expect(isThreeBetCandidate(h.split(' ')), h).toBe(false),
     );
+  });
+});
+
+describe('a dominated top pair on a monotone board (modelled on a reviewed hand)', () => {
+  const raw = computeStats(parseAll(DOMINATED)).raw;
+
+  it('flags the flop and turn calls with top pair and a 6 kicker', () => {
+    expect(raw.weakTopPairs.map(f => f.street)).toEqual(['flop', 'turn']);
+    expect(raw.weakTopPairs[0]).toMatchObject({ kicker: 6, multiway: true, offSuit: true, opponents: 2 });
+  });
+
+  it('does not call the river fold cheap when a fourth spade arrives', () => {
+    expect(raw.cheapFolds).toHaveLength(0);
+    expect(raw.threeBetOppsMissed).toHaveLength(0); // K6s is a fold, not a 3-bet
+  });
+
+  it('knows when top pair is easy to dominate', () => {
+    const top = (hole, board, opp) => dominatedTopPair(hole.split(' '), board.split(' '), opp);
+    expect(top('Kh 6h', 'Ks 9s 7s', 1)).toMatchObject({ kicker: 6, offSuit: true, multiway: false });
+    expect(top('Kh 6h', 'Ks 9d 7c', 2)).toMatchObject({ multiway: true, offSuit: false });
+    expect(top('Kh 6h', 'Ks 9d 7c', 1)).toBe(null); // heads-up, no flush board
+    expect(top('Kh Th', 'Ks 9s 7s', 2)).toBe(null); // a ten kicker is fine
+    expect(top('Kh 6s', 'Ks 9s 7s', 2)).toMatchObject({ offSuit: false }); // holds a spade
+    expect(top('9h 6h', 'Ks 9s 7s', 2)).toBe(null); // second pair, not top pair
+  });
+
+  it('knows when the river completed the draws', () => {
+    const done = (hole, board) => riverCompletedDraws(hole.split(' '), board.split(' '));
+    expect(done('Kh 6h', 'Ks 9s 7s 2c Js')).toBe(true); // fourth spade
+    expect(done('Kh 6h', 'Kd 9s 7c 2c 8h')).toBe(true); // 9-8-7: straights possible
+    expect(done('Kh 6h', 'Kd 9s 4c 2c 2h')).toBe(false); // a blank
+    expect(done('As 6s', 'Ks 9s 7d 2c Js')).toBe(false); // Hero has the flush
+  });
+
+  it('still flags a cheap river fold on a blank', () => {
+    const blank = parseAll(DOMINATED.replaceAll('Js', '3h'))[0];
+    expect(computeStats([blank]).raw.cheapFolds).toHaveLength(1);
   });
 });
