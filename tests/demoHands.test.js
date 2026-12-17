@@ -51,6 +51,10 @@ describe('demo history', () => {
     });
   });
 
+  it('gives Hero some weak calls to review', () => {
+    expect(computeStats(hands).raw.weakContinues.length).toBeGreaterThanOrEqual(5);
+  });
+
   it('covers every format, all-ins, side pots and showdowns', () => {
     const formats = new Set(hands.map(h => classifyFormat(h.tourney)));
     ['regular', 'turbo', 'hyper', 'satellite'].forEach(f => expect(formats).toContain(f));
