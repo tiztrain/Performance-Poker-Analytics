@@ -336,3 +336,7 @@ Choices made while building without the owner present. Each can be changed; say 
 - **Stat descriptions and 3-bet defense:** 3-bet defense was removed (it was just 100% minus fold to 3-bet, so it
   repeated that card). Targets you had saved for it are ignored. Clicking a stat card opens its description under the
   grid, one at a time per panel, rather than a pop-up over the cards, so it reads well on a phone.
+- **Demo data:** "Try it with demo data" replaces the 4-hand sample with about 2,600 simulated hands (26 tournaments
+  over 14 days, every format). Hero is given deliberate leaks (low 3-bet, high fold to c-bet, high WTSD) so the demo
+  shows red and gold targets and flags, not a perfect player. It's the same every time (fixed seed), dated up to
+  today, never saved, and replaced by the player's own hands as soon as they load some.

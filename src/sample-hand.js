@@ -1,4 +1,4 @@
-// ---------- Small built-in sample hand history, for the "Load the 4-hand sample" link ----------
+// ---------- Small reference hand history: the format the parser expects, used by the tests ----------
 export const SAMPLE = `CoinPoker Hand #162993700001: NLH (250/500/75) 2026/09/08 10:05:11 AEST
 Tournament 'GOPC-L: ₮2.20 Midnight Grand Prix' '96300' 7-max Seat #2 is the button
 Seat 1: 7581a7d2 (50,000 in chips)

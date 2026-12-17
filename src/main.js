@@ -3,7 +3,6 @@ import { countNew, handsFromRecords, recordsFromText } from './engine/history.js
 import { createHistoryStore } from './render/historyStore.js';
 import { groupByTournament } from './engine/grouping.js';
 import { renderResults } from './render/results.js';
-import { SAMPLE } from './sample-hand.js';
 import { displayMode, currentRerender, setDisplayMode } from './state.js';
 import { authEnabled, completeLoginIfRedirected, currentUser, login, logout, signup } from './auth/session.js';
 import { renderAccount } from './render/account.js';
@@ -21,8 +20,33 @@ async function initAccount() {
 }
 const accountReady = initAccount();
 
-document.getElementById('load-sample').addEventListener('click', () => {
-  document.getElementById('hh-input').value = SAMPLE;
+// ---------- Demo data ----------
+// "Try it with demo data" (in the load panel and the empty results) shows a made-up history from
+// engine/demoHands.js, so someone with no hands of their own can look around. It is never saved,
+// and is loaded only when asked for, so it adds nothing to the page's first download.
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-demo]');
+  if (!btn) return;
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Dealing demo hands…';
+  try {
+    const { demoHistoryText } = await import('./engine/demoHands.js');
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const hands = parseAll(demoHistoryText({ endDate: today }));
+    renderResults(hands);
+    const tournaments = groupByTournament(hands).length;
+    collapseLoadPanel(
+      `Demo: ${hands.length} made-up hands from ${tournaments} tournaments (not saved). ` +
+        'Load your own hands to replace them.',
+    );
+  } catch (err) {
+    showParseError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 });
 
 // ---------- File upload / drag-drop (mobile-friendly input path) ----------
@@ -65,7 +89,7 @@ document.querySelectorAll('.unit-btn').forEach(btn => {
 // ---------- Analyze, with saved history ----------
 // Every analyzed upload is saved in this browser (IndexedDB) and merged with what was saved
 // before, so stats cover all your sessions. Hands are keyed by hand ID, so loading the same file
-// twice changes nothing. The built-in sample is shown on its own and never saved.
+// twice changes nothing. The demo data is shown on its own and never saved.
 const history = createHistoryStore();
 // Cloud history (null unless the site is built with VITE_SYNC_API_URL and login is on).
 const cloud = createCloudSync(history);
@@ -85,12 +109,6 @@ document.getElementById('analyze-btn').addEventListener('click', async () => {
   const text = document.getElementById('hh-input').value.trim();
   if (!text) return;
   try {
-    if (text === SAMPLE.trim()) {
-      const hands = parseAll(text);
-      renderResults(hands);
-      collapseLoadPanel(`${hands.length} sample hands (not saved to your history)`);
-      return;
-    }
     const records = recordsFromText(text);
     if (!records.length) {
       showParseError('no hands starting "CoinPoker Hand #" with a hand number were found');
