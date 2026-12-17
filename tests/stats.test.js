@@ -3,6 +3,8 @@ import { parseAll } from '../src/engine/parser.js';
 import {
   computeStats,
   dominatedTopPair,
+  isDominatedOffsuit,
+  isoRaiseTarget,
   isThreeBetCandidate,
   riverCompletedDraws,
   roughOuts,
@@ -11,6 +13,7 @@ import { bestHand } from '../src/engine/cards.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { DOMINATED } from './fixtures/dominatedHand.js';
+import { LIMP_RERAISE } from './fixtures/limpReraiseHand.js';
 
 describe('computeStats (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -170,5 +173,64 @@ describe('a dominated top pair on a monotone board (modelled on a reviewed hand)
   it('still flags a cheap river fold on a blank', () => {
     const blank = parseAll(DOMINATED.replaceAll('Js', '3h'))[0];
     expect(computeStats([blank]).raw.cheapFolds).toHaveLength(1);
+  });
+});
+
+describe('a limp-reraise called with A5 offsuit (modelled on a reviewed hand)', () => {
+  const raw = computeStats(parseAll(LIMP_RERAISE)).raw;
+
+  it('flags the 3-bet call: short, a squeeze still possible behind, in position', () => {
+    expect(raw.calledThreeBets).toHaveLength(1);
+    expect(raw.calledThreeBets[0]).toMatchObject({
+      index: 9,
+      stackBB: 46,
+      short: true,
+      squeezeBehind: 1,
+      oop: false,
+      equityNeeded: '31.8',
+    });
+  });
+
+  it('flags the 2bb raise over the limper', () => {
+    expect(raw.smallIsoRaises).toEqual([
+      expect.objectContaining({ index: 5, sizeBB: 2, targetBB: 3, limpers: 1, oop: false }),
+    ]);
+  });
+
+  it('does not flag a big enough isolation raise', () => {
+    const bigger = LIMP_RERAISE.replace('Hero: raises 200 to 400', 'Hero: raises 600 to 800')
+      .replace('a0a00002: calls 200', 'a0a00002: calls 600')
+      .replace('raises 1,140 to 1,540', 'raises 740 to 1,540')
+      .replace('Hero: calls 1,140', 'Hero: calls 740')
+      .replace('a0a00002: calls 1,140', 'a0a00002: calls 740');
+    expect(computeStats(parseAll(bigger)).raw.smallIsoRaises).toHaveLength(0);
+  });
+
+  it('does not flag the call with a hand that holds up against a 3-bet', () => {
+    const aq = LIMP_RERAISE.replace('Dealt to Hero [Ah 5c]', 'Dealt to Hero [Ah Qh]');
+    expect(computeStats(parseAll(aq)).raw.calledThreeBets).toHaveLength(0);
+  });
+
+  it('knows the often-dominated offsuit hands', () => {
+    ['Ah 5c', 'As 9d', 'Kc Td', 'Qh 7s'].forEach(h => expect(isDominatedOffsuit(h.split(' ')), h).toBe(true));
+    ['Ah 5h', 'As Td', 'Kc Jd', '9h 9s', 'Jh 7s'].forEach(h => expect(isDominatedOffsuit(h.split(' ')), h).toBe(false));
+  });
+
+  it('sizes isolation raises by limpers and position', () => {
+    expect(isoRaiseTarget(1, false)).toBe(3);
+    expect(isoRaiseTarget(2, false)).toBe(4);
+    expect(isoRaiseTarget(1, true)).toBe(4);
+  });
+});
+
+describe('position in the postflop flags', () => {
+  it('flags weak top pair heads-up when out of position', () => {
+    expect(dominatedTopPair(['Kh', '6h'], ['Ks', '9d', '7c'], 1, true)).toMatchObject({ oop: true });
+    expect(dominatedTopPair(['Kh', '6h'], ['Ks', '9d', '7c'], 1, false)).toBe(null);
+  });
+
+  it('marks the reviewed calls as out of position (Hero checked to the bettor)', () => {
+    const raw = computeStats(parseAll(DOMINATED)).raw;
+    expect(raw.weakTopPairs.every(f => f.oop)).toBe(true);
   });
 });

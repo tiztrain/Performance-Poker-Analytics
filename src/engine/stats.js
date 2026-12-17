@@ -3,6 +3,7 @@ import { parseCard, bestHand } from './cards.js';
 import { detectPreflopRace } from './races.js';
 import { moreFlags } from './moreFlags.js';
 import { hasFlushDraw, hasOpenEndedStraightDraw } from './handCategories.js';
+import { hasPositionOn } from './positions.js';
 
 // Hands worth flagging when Hero only called an open: strong value 3-bets (99+, AK, AQ, AJs, ATs,
 // KQs, KJs) and the usual 3-bet bluffs (A5s-A2s: they block aces and make wheels; K9s, KTs).
@@ -16,6 +17,18 @@ function handCell(cards) {
   const name = r => 'AKQJT98765432'[14 - r];
   if (a.rank === b.rank) return name(a.rank) + name(b.rank);
   return name(a.rank) + name(b.rank) + (a.suit === b.suit ? 's' : 'o');
+}
+
+// Offsuit hands that a 3-bet range often dominates (shares a card with and out-kicks): ace with a
+// nine or lower, king or queen with a ten or lower. Calling a 3-bet with them tends to win small
+// pots and lose big ones, so they belong in the folding part of a fold-to-3-bet range.
+export function isDominatedOffsuit(cards) {
+  if (!cards) return false;
+  const [a, b] = cards.map(parseCard).sort((x, y) => y.rank - x.rank);
+  if (a.rank === b.rank || a.suit === b.suit) return false;
+  if (a.rank === 14) return b.rank <= 9;
+  if (a.rank === 13 || a.rank === 12) return b.rank <= 10;
+  return false;
 }
 
 export function isThreeBetCandidate(cards) {
@@ -67,9 +80,10 @@ export function riverCompletedDraws(heroCards, board) {
 }
 
 // Top pair with a weak kicker that can easily be beaten: one hole card pairs the board's top card,
-// the other is below a ten, and either two or more opponents are still in, or the board has three
-// or more cards of a suit Hero doesn't hold. Returns the kicker's rank, or null.
-export function dominatedTopPair(heroCards, board, opponents) {
+// the other is below a ten, and either two or more opponents are still in, the board has three or
+// more cards of a suit Hero doesn't hold, or Hero is out of position (`oop`: acts before the
+// bettor, so has to guess on every later street). Returns the details, or null.
+export function dominatedTopPair(heroCards, board, opponents, oop = false) {
   const ev = bestHand(heroCards, board);
   if (!ev || ev.category !== 1) return null;
   const hole = heroCards.map(parseCard);
@@ -82,16 +96,34 @@ export function dominatedTopPair(heroCards, board, opponents) {
   cards.forEach(c => (counts[c.suit] = (counts[c.suit] || 0) + 1));
   const suit = Object.keys(counts).find(x => counts[x] >= 3);
   const offSuit = !!suit && !hole.some(c => c.suit === suit);
-  if (opponents < 2 && !offSuit) return null;
-  return { kicker: kicker.rank, multiway: opponents >= 2, offSuit };
+  if (opponents < 2 && !offSuit && !oop) return null;
+  return { kicker: kicker.rank, multiway: opponents >= 2, offSuit, oop };
 }
 
 // Rough equity from outs: about 2.2% per out with one card to come (turn), 4% with two (flop),
 // none on the river.
 const PER_OUT = { flop: 0.04, turn: 0.022, river: 0 };
 // Showdown value and rounding: a weak call is flagged only when the rough equity plus this
-// margin is still below what the call needs.
+// margin is still below what the call needs. Out of position the margin is smaller: acting first,
+// Hero gets to see a showdown cheaply less often.
 export const WEAK_CALL_MARGIN = 0.05;
+export const WEAK_CALL_MARGIN_OOP = 0.02;
+
+// Isolation raises over limpers smaller than this are flagged: 3bb over one limper, 1bb more for
+// each extra limper, and 1bb more when Hero will be out of position after the flop.
+export function isoRaiseTarget(limpers, oop) {
+  return 3 + (limpers - 1) + (oop ? 1 : 0);
+}
+// Calling a 3-bet with less than this many big blinds leaves too little behind to play the hand.
+export const SHORT_3BET_CALL_BB = 50;
+
+// The last bet or raise by an opponent before action `index` on `street` (null if none).
+function lastAggressor(h, street, index) {
+  const a = [...h.streets[street].slice(0, index)]
+    .reverse()
+    .find(x => x.player !== 'Hero' && (x.action === 'raise' || x.action === 'bet'));
+  return a ? a.player : null;
+}
 // A call that closes the action (nobody left to raise behind) and needs no more than this is too
 // cheap to flag.
 export const CHEAP_CLOSE = 0.2;
@@ -108,6 +140,62 @@ function opponentsLeft(h, street, index) {
   return (h.seats || []).filter(x => x.name !== 'Hero' && !folded.has(x.name)).length;
 }
 const riverBoard = h => [...h.board.flop, h.board.turn, h.board.river];
+
+// Preflop flags that depend on position: a 3-bet called with an often-dominated offsuit hand, and
+// an isolation raise over limpers that is too small.
+function preflopPositionFlags(h, s) {
+  const acts = h.streets.preflop;
+  const bb = h.bb || 0;
+  if (!h.heroCards || !bb) return;
+  const folded = new Set();
+  let raisesSoFar = 0;
+  let limpers = [];
+  acts.forEach((a, index) => {
+    if (a.player === 'Hero' && a.action === 'call' && raisesSoFar >= 2) {
+      const raise = [...acts.slice(0, index)].reverse().find(x => x.action === 'raise');
+      if (raise && raise.player !== 'Hero' && !raise.allin && isDominatedOffsuit(h.heroCards)) {
+        const stackBB = (h.heroStartStack || 0) / bb;
+        const raiseIdx = acts.indexOf(raise);
+        // Still to act after Hero: players in the hand, other than the raiser, who haven't acted
+        // since the raise.
+        const actedSince = new Set(acts.slice(raiseIdx + 1, index).map(x => x.player));
+        const behind = (h.seats || [])
+          .map(x => x.name)
+          .filter(n => n !== 'Hero' && n !== raise.player && !folded.has(n) && !actedSince.has(n));
+        s.calledThreeBets.push({
+          handId: h.id,
+          street: 'preflop',
+          index,
+          raiser: raise.player,
+          stackBB: Math.round(stackBB),
+          short: stackBB < SHORT_3BET_CALL_BB,
+          squeezeBehind: behind.length,
+          oop: hasPositionOn(h, 'Hero', [raise.player]) === false,
+          equityNeeded: ((a.amount / (a.potBefore + a.amount)) * 100).toFixed(1),
+          callAmount: a.amount,
+        });
+      }
+    }
+    if (a.player === 'Hero' && a.action === 'raise' && raisesSoFar === 0 && limpers.length && !a.allin) {
+      const oop = hasPositionOn(h, 'Hero', limpers) === false;
+      const target = isoRaiseTarget(limpers.length, oop);
+      if (a.to / bb < target - 0.01) {
+        s.smallIsoRaises.push({
+          handId: h.id,
+          street: 'preflop',
+          index,
+          sizeBB: +(a.to / bb).toFixed(1),
+          targetBB: target,
+          limpers: limpers.length,
+          oop,
+        });
+      }
+    }
+    if (a.action === 'fold') folded.add(a.player);
+    if (a.action === 'raise') raisesSoFar++;
+    if (a.action === 'call' && raisesSoFar === 0 && a.player !== 'Hero') limpers.push(a.player);
+  });
+}
 
 export function computeStats(hands) {
   const s = {
@@ -134,6 +222,8 @@ export function computeStats(hands) {
     threeBetOppsMissed: [],
     weakContinues: [],
     weakTopPairs: [],
+    calledThreeBets: [],
+    smallIsoRaises: [],
     preflopRaces: [],
   };
 
@@ -148,6 +238,7 @@ export function computeStats(hands) {
     if (h.streets.preflop.some(a => a.player === 'Hero' && a.action === 'raise')) s.pfr++;
 
     const raises = h.streets.preflop.filter(a => a.action === 'raise');
+    preflopPositionFlags(h, s);
 
     // An all-in open can only be called or folded, so it isn't a chance to 3-bet.
     if (raises.length >= 1 && raises[0].player !== 'Hero' && !raises[0].allin) {
@@ -269,9 +360,12 @@ export function computeStats(hands) {
                 .every(x => x.action === 'fold' || x.action === 'call');
               const cheapClose = closesAction && equityNeeded <= CHEAP_CLOSE;
               const outs = roughOuts(h.heroCards, boardSoFar, ev);
-              const priced = outs * PER_OUT[street] + WEAK_CALL_MARGIN >= equityNeeded;
+              const bettor = lastAggressor(h, street, index);
+              const oop = !!bettor && hasPositionOn(h, 'Hero', [bettor]) === false;
+              const margin = oop ? WEAK_CALL_MARGIN_OOP : WEAK_CALL_MARGIN;
+              const priced = outs * PER_OUT[street] + margin >= equityNeeded;
               const opponents = opponentsLeft(h, street, index);
-              const dominated = dominatedTopPair(h.heroCards, boardSoFar, opponents);
+              const dominated = dominatedTopPair(h.heroCards, boardSoFar, opponents, oop);
               if (dominated) {
                 s.weakTopPairs.push({
                   handId: h.id,
@@ -292,6 +386,7 @@ export function computeStats(hands) {
                   handClass: ev.name,
                   equityNeeded: (equityNeeded * 100).toFixed(1),
                   outs,
+                  oop,
                   callAmount: a.amount,
                   potBefore: a.potBefore,
                 });

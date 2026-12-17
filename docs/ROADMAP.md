@@ -383,3 +383,16 @@ Choices made while building without the owner present. Each can be changed; say 
     still in or the board has three of a suit Hero doesn't hold. Being out of position isn't checked yet.
   - _Not flagged:_ the preflop small-blind flat call. The review said K6s there is a fold; a "small blind flat"
     flag would need its own rule for which hands to fold, left for later.
+- **Flags from a limp-reraise review (A5o on the button), and position:**
+  - _Called 3-bet flag._ Fires when Hero calls a re-raise (any second or later preflop raise, including a limp-reraise;
+    not an all-in, which push/fold covers) with an offsuit hand a 3-bet range often dominates: A9o and worse, KTo and
+    worse, QTo and worse. The note adds when Hero had under 50bb, when a player behind could still squeeze, and when
+    Hero is out of position against the raiser. Jx offsuit and suited hands aren't included.
+  - _Small iso raise flag._ A raise over limpers (when nobody has raised yet) below 3bb, plus 1bb per extra limper, plus
+    1bb when Hero will be out of position against the limpers after the flop. All-ins are excluded.
+  - _Position in the existing flags._ "Out of position" after the flop means Hero acted before the bettor on that
+    street (checked to them), taken from seat order. Weak top pair now also fires heads-up when out of position. The
+    weak-call margin is 2 points out of position instead of 5.
+  - _Demo data._ The demo Hero now calls some 3-bets with weak offsuit aces and kings (half the time), so the new flag
+    shows there.
+  - _Coin-flip flags_ for a Hero put all-in by posting a blind now point at the post (they pointed at nothing before).

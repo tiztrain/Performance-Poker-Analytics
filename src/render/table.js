@@ -56,6 +56,8 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="weaktop">Weak top pair</button>' +
     '<button class="filter-btn" data-filter="cheapfold">Flagged folds</button>' +
     '<button class="filter-btn" data-filter="missed3b">Missed 3-bet spots</button>' +
+    '<button class="filter-btn" data-filter="dom3b">Called 3-bets</button>' +
+    '<button class="filter-btn" data-filter="isosize">Small iso raises</button>' +
     '<button class="filter-btn" data-filter="race">Coin flips / races</button>' +
     '<button class="filter-btn" data-filter="missedvalue">Missed value</button>' +
     '<button class="filter-btn" data-filter="raisefold">Raise-fold</button>' +
@@ -83,6 +85,8 @@ export function bindChartAndTable(hands, mountEl) {
     if (!weakMap.has(b.handId)) weakMap.set(b.handId, []);
     weakMap.get(b.handId).push(b);
   });
+  const dom3bMap = new Map(s.raw.calledThreeBets.map(b => [b.handId, b]));
+  const isoMap = new Map(s.raw.smallIsoRaises.map(b => [b.handId, b]));
   const weakTopMap = new Map(s.raw.weakTopPairs.map(b => [b.handId, b]));
   const cheapFoldMap = new Map(s.raw.cheapFolds.map(b => [b.handId, b]));
   const missed3bMap = new Map(s.raw.threeBetOppsMissed.map(b => [b.handId, b]));
@@ -102,8 +106,12 @@ export function bindChartAndTable(hands, mountEl) {
     flagged:
       'Calls where the pot odds required more than 40% equity to break even — not a verdict, just worth checking whether the hand actually had that much equity against what was likely out there.',
     weak: "Calls where your own hand was no pair at all, or a pair below the board's second-highest card (so worse than pairing the top two board ranks) — heuristic only, this doesn’t know villain’s actual range.",
+    dom3b:
+      'Re-raises you called with an offsuit hand a re-raising range often dominates (A9o, KTo, QTo and worse), noting when you were under 50bb, a player behind could still squeeze, or you were out of position. These usually belong in the folding part of your fold-to-3-bet range.',
+    isosize:
+      'Raises over limpers smaller than 3bb, plus 1bb for each extra limper and 1bb more if you will be out of position after the flop. A bigger raise wins the pot more often straight away and keeps it heads-up.',
     weaktop:
-      'Calls with top pair and a kicker below a ten, against two or more opponents or on a board with three or more of a suit you don’t hold. Players betting there often have a better kicker, a flush or more.',
+      'Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three or more of a suit you don’t hold, or out of position. Players betting there often have a better kicker, a flush or more.',
     cheapfold:
       'Folds where you only needed under 20% equity to continue — worth checking if the hand had enough outs or blockers to be worth a look instead of an automatic fold. River folds are left out when the river completed a flush or straight draw you don’t have, since few bluffs are left then.',
     missed3b:
@@ -326,6 +334,8 @@ export function bindChartAndTable(hands, mountEl) {
       flagged: flaggedMap,
       weak: weakMap,
       weaktop: weakTopMap,
+      dom3b: dom3bMap,
+      isosize: isoMap,
       cheapfold: cheapFoldMap,
       missed3b: missed3bMap,
       race: raceMap,

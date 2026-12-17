@@ -222,6 +222,12 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.calledThreeBets || [])
+    .filter(f => f.handId === handId)
+    .forEach(() => reasons.push('Called a 3-bet with an offsuit hand a re-raising range often dominates.'));
+  (raw.smallIsoRaises || [])
+    .filter(f => f.handId === handId)
+    .forEach(f => reasons.push(`Raised only ${f.sizeBB}bb over limpers (about ${f.targetBB}bb or more is usual).`));
   (raw.weakTopPairs || [])
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with top pair and a weak kicker.`));

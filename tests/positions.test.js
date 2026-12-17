@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { positionLabelsForSize, computeHandPositions, tableSeats, POSITION_INFO } from '../src/engine/positions.js';
+import {
+  positionLabelsForSize,
+  computeHandPositions,
+  tableSeats,
+  POSITION_INFO,
+  postflopOrder,
+  hasPositionOn,
+} from '../src/engine/positions.js';
+import { parseHand } from '../src/engine/parser.js';
+import { LIMP_RERAISE } from './fixtures/limpReraiseHand.js';
 
 describe('positionLabelsForSize', () => {
   it('returns the standard label set for common table sizes', () => {
@@ -89,5 +98,26 @@ describe('tableSeats', () => {
 
   it('explains every seat name used at tables of 2 to 10', () => {
     for (let n = 2; n <= 10; n++) tableSeats(n).forEach(s => expect(POSITION_INFO[s.label], s.label).toBeTruthy());
+  });
+});
+
+describe('postflop order and position', () => {
+  const hand = parseHand(LIMP_RERAISE);
+
+  it('starts after the button and ends on it', () => {
+    expect([...postflopOrder(hand).keys()]).toEqual([
+      'a0a00001',
+      'a0a00002',
+      'a0a00003',
+      'a0a00004',
+      'a0a00005',
+      'Hero',
+    ]);
+  });
+
+  it('knows who has position on whom', () => {
+    expect(hasPositionOn(hand, 'Hero', ['a0a00003'])).toBe(true);
+    expect(hasPositionOn(hand, 'a0a00002', ['a0a00003'])).toBe(false);
+    expect(hasPositionOn(hand, 'nobody', ['a0a00003'])).toBe(null);
   });
 });

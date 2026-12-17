@@ -26,9 +26,11 @@ const EXPECTED_ACTION = {
   flagged: ['call'],
   weak: ['call'],
   weaktop: ['call'],
+  dom3b: ['call'],
+  isosize: ['raise'],
   cheapfold: ['fold'],
   missed3b: ['call'],
-  race: ['raise', 'call'],
+  race: ['raise', 'call', 'post'], // a post when the blind put Hero all-in
   missedvalue: ['check', 'bet'],
   raisefold: ['fold'],
   committed: ['fold'],
