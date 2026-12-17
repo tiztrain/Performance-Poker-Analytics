@@ -15,7 +15,7 @@
 
 import { ALL_CELLS, cellName, combosForCell } from './rangeGrid.js';
 import { postflopCategory } from './handCategories.js';
-import { computeHandPositions } from './positions.js';
+import { computeHandPositions, positionLabelsForSize } from './positions.js';
 import { eval7, seededRandom } from './equity.js';
 import { parseCard } from './cards.js';
 
@@ -23,16 +23,20 @@ const WEIGHTS = ALL_CELLS.map(c => combosForCell(c).length);
 const RANKS = 'AKQJT98765432';
 
 // Default sizes, as % of all 1,326 starting hands.
+// The open (first raise) charts depend on how many players are still to act behind the opener, not
+// on the seat's name: UTG at a 6-player table has 5 players behind, like MP+1 at a 10-player table,
+// so both use the same chart. The charts are named after the 10-player seat with that many behind;
+// `behind` counts them (including both blinds). See openKeyFor.
 export const RANGE_SPECS = [
-  { key: 'open_UTG', label: 'Open: UTG', pct: 14 },
-  { key: 'open_UTG+1', label: 'Open: UTG+1', pct: 16 },
-  { key: 'open_UTG+2', label: 'Open: UTG+2', pct: 18 },
-  { key: 'open_MP', label: 'Open: MP', pct: 20 },
-  { key: 'open_MP+1', label: 'Open: MP+1', pct: 22 },
-  { key: 'open_HJ', label: 'Open: HJ', pct: 25 },
-  { key: 'open_CO', label: 'Open: CO', pct: 30 },
-  { key: 'open_BTN', label: 'Open: BTN', pct: 45 },
-  { key: 'open_SB', label: 'Open: SB', pct: 40 },
+  { key: 'open_UTG', label: 'Open: UTG', pct: 12, behind: 9 },
+  { key: 'open_UTG+1', label: 'Open: UTG+1', pct: 13, behind: 8 },
+  { key: 'open_UTG+2', label: 'Open: UTG+2', pct: 15, behind: 7 },
+  { key: 'open_MP', label: 'Open: MP', pct: 17, behind: 6 },
+  { key: 'open_MP+1', label: 'Open: MP+1', pct: 19, behind: 5 },
+  { key: 'open_HJ', label: 'Open: HJ', pct: 23, behind: 4 },
+  { key: 'open_CO', label: 'Open: CO', pct: 29, behind: 3 },
+  { key: 'open_BTN', label: 'Open: BTN', pct: 45, behind: 2 },
+  { key: 'open_SB', label: 'Open: SB', pct: 40, behind: 1 },
   { key: 'limp', label: 'Limp', pct: 50, excludeTop: 10 },
   { key: 'callOpen', label: 'Call an open', pct: 21, excludeTop: 7 },
   { key: 'bbDefend', label: 'Big blind call vs an open', pct: 45, excludeTop: 7 },
@@ -108,7 +112,7 @@ export function preflopRangeKey(hand, player, uptoIndex = Infinity) {
     if (i >= uptoIndex || a.action === 'post' || a.action === 'fold') return;
     if (a.player === player) {
       if (a.action === 'raise') {
-        if (raises === 0) key = 'open_' + position in OPEN_KEYS ? 'open_' + position : 'open_CO';
+        if (raises === 0) key = openKeyFor(position, hand.seats.length) || 'open_CO';
         else if (raises === 1) key = 'threeBet';
         else key = 'fourBet';
       } else if (a.action === 'call') {
@@ -124,7 +128,25 @@ export function preflopRangeKey(hand, player, uptoIndex = Infinity) {
   return key;
 }
 
-const OPEN_KEYS = Object.fromEntries(RANGE_SPECS.filter(s => s.key.startsWith('open_')).map(s => [s.key, true]));
+// Players who still act after `position` before the flop, at a table of `seated` players: the
+// seats after it up to the button, plus both blinds. The small blind has only the big blind behind;
+// the big blind never opens (null).
+export function playersBehind(position, seated) {
+  const labels = positionLabelsForSize(seated);
+  const i = labels.indexOf(position);
+  if (i === -1 || position === 'BB') return null;
+  if (position === 'SB') return 1;
+  return seated - i + 1;
+}
+
+// The open chart for a seat at a table of this size (null for the big blind). Heads-up, the
+// button is also the small blind and uses the button chart.
+export function openKeyFor(position, seated) {
+  const behind = playersBehind(position, seated);
+  if (behind === null) return null;
+  const spec = RANGE_SPECS.find(s => s.behind === Math.min(9, behind)) || RANGE_SPECS.find(s => s.key === 'open_UTG');
+  return spec.key;
+}
 
 // How much each action keeps of each hand category (1 = keeps all, 0.2 = keeps a fifth).
 export const ACTION_WEIGHTS = {

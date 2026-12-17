@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { positionLabelsForSize, computeHandPositions } from '../src/engine/positions.js';
+import { positionLabelsForSize, computeHandPositions, tableSeats, POSITION_INFO } from '../src/engine/positions.js';
 
 describe('positionLabelsForSize', () => {
   it('returns the standard label set for common table sizes', () => {
@@ -65,5 +65,29 @@ describe('computeHandPositions', () => {
   it('returns an empty map when there is no seat data or button', () => {
     expect(computeHandPositions({ seats: [], buttonSeat: null }).size).toBe(0);
     expect(computeHandPositions({ seats: [{ num: 1, name: 'A' }], buttonSeat: null }).size).toBe(0);
+  });
+});
+
+describe('tableSeats', () => {
+  it('goes clockwise from the button, with the order of action before the flop', () => {
+    expect(tableSeats(6)).toEqual([
+      { label: 'BTN', actsPreflop: 4 },
+      { label: 'SB', actsPreflop: 5 },
+      { label: 'BB', actsPreflop: 6 },
+      { label: 'UTG', actsPreflop: 1 },
+      { label: 'HJ', actsPreflop: 2 },
+      { label: 'CO', actsPreflop: 3 },
+    ]);
+  });
+
+  it('heads-up, the button acts first before the flop', () => {
+    expect(tableSeats(2)).toEqual([
+      { label: 'BTN', actsPreflop: 1 },
+      { label: 'BB', actsPreflop: 2 },
+    ]);
+  });
+
+  it('explains every seat name used at tables of 2 to 10', () => {
+    for (let n = 2; n <= 10; n++) tableSeats(n).forEach(s => expect(POSITION_INFO[s.label], s.label).toBeTruthy());
   });
 });

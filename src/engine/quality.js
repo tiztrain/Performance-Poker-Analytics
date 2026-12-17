@@ -149,7 +149,7 @@ export function scoreHands(hands, mistakesById) {
 
 // Saved results are labelled with this version, so they're worked out again when the scoring
 // changes (bump QUALITY_VERSION) or the player edits their ranges (the settings are part of it).
-export const QUALITY_VERSION = 1;
+export const QUALITY_VERSION = 2; // 2: open charts follow players still to act
 export function qualityCacheVersion(rangeSettings) {
   const text = JSON.stringify(rangeSettings || {});
   let h = 0;

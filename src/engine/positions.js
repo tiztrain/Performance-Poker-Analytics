@@ -45,3 +45,49 @@ export function computeHandPositions(hand) {
   }
   return positions;
 }
+
+// ---------- Seat names explained (Settings > Ranges table picture) ----------
+// Full name and a plain-language note for each position label.
+export const POSITION_INFO = {
+  UTG: {
+    name: 'Under the Gun',
+    note: 'First to act before the flop, with everyone else still to act behind you, so it is the tightest seat to open from.',
+  },
+  'UTG+1': { name: 'one seat after Under the Gun', note: 'An early seat: many players still to act, so open tight.' },
+  'UTG+2': { name: 'two seats after Under the Gun', note: 'An early seat: many players still to act, so open tight.' },
+  MP: { name: 'Middle Position', note: 'The middle of the table: open a little wider than the early seats.' },
+  'MP+1': {
+    name: 'one seat after Middle Position',
+    note: 'The middle of the table: open a little wider than the early seats.',
+  },
+  HJ: {
+    name: 'Hijack',
+    note: 'Two seats before the button. Raising first here "hijacks" the pot from the late seats; open fairly wide.',
+  },
+  CO: {
+    name: 'Cutoff',
+    note: 'One seat before the button. Raising first "cuts off" the button; a late seat, so open wide.',
+  },
+  BTN: {
+    name: 'Button (the dealer)',
+    note: 'Acts last on every street after the flop, the best seat at the table, so it opens the widest.',
+  },
+  SB: {
+    name: 'Small Blind',
+    note: 'Puts in half a blind before the deal. Acts just before the big blind before the flop, but first on every later street, which makes it the hardest seat to play.',
+  },
+  BB: {
+    name: 'Big Blind',
+    note: 'Puts in a full blind before the deal and acts last before the flop. It never opens; it defends against raises with many hands because it already has chips in.',
+  },
+};
+
+// The seats of a table of `seated` players going clockwise from the button, each with its label
+// and when it acts before the flop (1 = first). Before the flop action starts left of the big blind
+// and ends with the blinds; heads-up, the button acts first.
+export function tableSeats(seated) {
+  const labels = positionLabelsForSize(seated); // SB, BB, ..., BTN
+  const clockwise = [labels[labels.length - 1], ...labels.slice(0, -1)];
+  const preflopOrder = seated === 2 ? ['BTN', 'BB'] : [...labels.slice(2), 'SB', 'BB'];
+  return clockwise.map(label => ({ label, actsPreflop: preflopOrder.indexOf(label) + 1 }));
+}

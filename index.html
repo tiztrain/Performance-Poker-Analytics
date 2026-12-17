@@ -318,6 +318,133 @@
       .range-eq.leak {
         color: var(--accent-red);
       }
+      .pos-sizes {
+        margin-bottom: 8px;
+      }
+      .pos-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        gap: 16px;
+        align-items: center;
+      }
+      @media (max-width: 720px) {
+        .pos-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+      .pos-table {
+        width: 100%;
+        max-width: 480px;
+        margin: 0 auto;
+        height: auto;
+        display: block;
+      }
+      .pos-felt {
+        fill: #0f3d27;
+        stroke: #8f7236;
+        stroke-width: 6;
+      }
+      .pos-center,
+      .pos-center-sub {
+        text-anchor: middle;
+        fill: var(--text-muted);
+        font-family: inherit;
+      }
+      .pos-center {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .pos-center-sub {
+        font-size: 10px;
+      }
+      .pos-seat {
+        cursor: pointer;
+        outline: none;
+      }
+      .pos-seat circle {
+        stroke: var(--border);
+        stroke-width: 2;
+      }
+      .pos-seat.selected circle,
+      .pos-seat:hover circle,
+      .pos-seat:focus-visible circle {
+        stroke: var(--accent-gold);
+        stroke-width: 4;
+      }
+      .pos-early circle,
+      .pos-swatch.pos-early {
+        fill: #6b2f2f;
+        background: #6b2f2f;
+      }
+      .pos-middle circle,
+      .pos-swatch.pos-middle {
+        fill: #6b5a2a;
+        background: #6b5a2a;
+      }
+      .pos-late circle,
+      .pos-swatch.pos-late {
+        fill: #2b6040;
+        background: #2b6040;
+      }
+      .pos-blind circle,
+      .pos-swatch.pos-blind {
+        fill: #2d4a6e;
+        background: #2d4a6e;
+      }
+      .pos-label {
+        text-anchor: middle;
+        fill: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        font-family: inherit;
+        pointer-events: none;
+      }
+      .pos-order {
+        text-anchor: middle;
+        fill: #e8dcc0;
+        font-size: 12px;
+        font-family: var(--mono);
+        pointer-events: none;
+      }
+      .pos-dealer {
+        fill: #f4ecd8;
+        stroke: #8f7236;
+        stroke-width: 2;
+      }
+      .pos-dealer-text {
+        text-anchor: middle;
+        font-size: 11px;
+        font-weight: 700;
+        fill: #1a1a1a;
+        font-family: inherit;
+      }
+      .pos-detail {
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .pos-detail-name {
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .pos-detail p {
+        margin: 6px 0 0;
+      }
+      .pos-key {
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+      .pos-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin: 0 3px 0 8px;
+        vertical-align: -1px;
+      }
+      .pos-swatch:first-child {
+        margin-left: 0;
+      }
       .range-select {
         background: var(--bg-base);
         color: var(--text-primary);

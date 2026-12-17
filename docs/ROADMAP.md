@@ -284,8 +284,8 @@ Choices made while building without the owner present. Each can be changed; say 
   Server-side refusal fallbacks are on (`fallbacks: "default"`), so a declined request is retried on another model.
   The "full" Cognito group is created even while the chat is off. The Anthropic SDK is pinned to 1.3.0 (18 days old
   at the time) rather than the newest release.
-- **Range model (5.6):** default chart sizes: opens UTG 14%, UTG+1 16%, UTG+2 18%, MP 20%, MP+1 22%, HJ 25%, CO 30%,
-  BTN 45%, SB 40%; limp 50% minus the top 10%; call an open 21% minus the top 7%; big blind defend 45% minus the top 7%;
+- **Range model (5.6):** default chart sizes: opens by players still to act behind the opener, named after the
+  10-player seat: UTG (9 behind) 12%, UTG+1 13%, UTG+2 15%, MP 17%, MP+1 19%, HJ 23%, CO 29%, BTN 45%, SB 40%; limp 50% minus the top 10%; call an open 21% minus the top 7%; big blind defend 45% minus the top 7%;
   3-bet 7%; call a 3-bet 12% minus the top 3%; 4-bet 3%; big blind check 100% minus the top 10%. Hand strength order:
   equity vs a random hand, +2.5% suited, +1.5% connected, −2% pairs. Postflop weights (strong / top pair / weaker pair /
   draw / nothing): bet ≥60% pot 1/0.7/0.2/0.6/0.25, smaller bet 1/0.9/0.5/0.6/0.4, raise 1/0.5/0.1/0.5/0.2, call
@@ -340,3 +340,9 @@ Choices made while building without the owner present. Each can be changed; say 
   over 14 days, every format). Hero is given deliberate leaks (low 3-bet, high fold to c-bet, high WTSD) so the demo
   shows red and gold targets and flags, not a perfect player. It's the same every time (fixed seed), dated up to
   today, never saved, and replaced by the player's own hands as soon as they load some.
+- **Table positions and open charts by players behind:** open charts now follow how many players are still to act
+  behind the opener, so a seat's chart changes with table size (6-player UTG uses the 5-behind chart, the same as a
+  10-player MP+1). Defaults were retuned for this (UTG 14% → 12% at 10 players; a 7-player UTG is 17%). A chart you saved
+  under the old meaning (e.g. "Open: UTG" meant every UTG) now applies only to seats with that many behind. The table size
+  picked in Settings is remembered in this browser and not synced, as it's only a viewing choice. Heads-up, the button
+  uses the button chart (45%), which is tighter than real heads-up play.
