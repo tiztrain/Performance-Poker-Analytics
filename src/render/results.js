@@ -41,9 +41,10 @@ export function renderResults(allHands) {
   // Tournament selection persists by the group's unique key (name+tournamentId, not
   // name alone - recurring tournaments reuse the same display name every occurrence)
   // so it survives the date filter narrowing which tournaments are in view.
-  let selectedDates = new Set(allDates); // default: every date included
-  // Every tournament starts selected, so saved history opens on stats over everything.
-  let selectedTourneys = new Set(allGroups.map(g => g.key));
+  // The page opens with no dates and no tournaments selected (the owner's choice), so you pick the
+  // day you want to review first. With a single date there is nothing to choose, so it starts selected.
+  let selectedDates = new Set(allDates.length === 1 ? allDates : []);
+  let selectedTourneys = new Set();
   // Last-N-hands window for the stats view: 0 means every hand.
   let handWindow = 0;
   const sortedAll = allHands
@@ -342,7 +343,7 @@ export function renderResults(allHands) {
 
     if (allDates.length > 1 && selectedDates.size === 0) {
       bodyHtml +=
-        '<div class="panel"><div class="empty-state" style="padding:30px 20px;">Select at least one date above to see stats.</div></div>';
+        '<div class="panel"><div class="empty-state" style="padding:30px 20px;">Pick a date above (or All dates) to see its tournaments.</div></div>';
       container.innerHTML = bodyHtml;
       bindBars();
       return;
@@ -373,7 +374,7 @@ export function renderResults(allHands) {
     const mount = document.getElementById('tourney-mount');
     if (activeKeys.size === 0) {
       mount.innerHTML =
-        '<div class="panel"><div class="empty-state" style="padding:30px 20px;">Select at least one tournament above to see its stats.</div></div>';
+        '<div class="panel"><div class="empty-state" style="padding:30px 20px;">Pick a tournament above (or All tournaments) to see its stats.</div></div>';
       bindBars();
       return;
     }
