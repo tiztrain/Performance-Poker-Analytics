@@ -28,7 +28,7 @@ describe('targets', () => {
 
   it('has defaults for regular, turbo and hyper but not satellite', () => {
     expect(DEFAULT_TARGETS.regular.threeBet).toEqual({ min: 6, max: 10 });
-    expect(Object.keys(DEFAULT_TARGETS.hyper)).toHaveLength(10);
+    expect(Object.keys(DEFAULT_TARGETS.hyper)).toHaveLength(9);
     expect(DEFAULT_TARGETS.satellite).toEqual({});
   });
 

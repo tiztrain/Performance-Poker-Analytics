@@ -4,6 +4,7 @@ import { createTargetStore, effectiveTargets, gradeStat, rangeLabel, TARGET_STAT
 import { currentRerender } from '../state.js';
 import { wilsonRange } from '../engine/confidence.js';
 import { byPosition, byStackDepth } from '../engine/breakdowns.js';
+import { statInfo } from '../engine/statInfo.js';
 
 // ---------- Stat-grid panel (one per format) ----------
 // Targets come from engine/targets.js: defaults per format with the player's own ranges (saved in
@@ -56,14 +57,13 @@ export function statGridHtml(hands, format, labelFormat) {
     { label: 'VPIP', value: s.vpip, key: 'vpip' },
     { label: 'PFR', value: s.pfr, key: 'pfr' },
     { label: '3-BET', value: s.threeBet, key: 'threeBet' },
-    { label: '3-BET DEFENSE', value: s.threeBetDefense, key: 'threeBetDefense' },
     { label: 'FOLD TO 3-BET', value: s.foldToThreeBet, key: 'foldToThreeBet' },
     { label: 'C-BET', value: s.cbet, key: 'cbet' },
     { label: 'FOLD TO C-BET', value: s.foldToCbet, key: 'foldToCbet' },
     { label: 'CHECK-RAISE', value: s.checkRaise, key: 'checkRaise' },
     { label: 'WTSD', value: s.wtsd, key: 'wtsd' },
     { label: 'W$SD', value: s.wsd, key: 'wsd' },
-    { label: 'AGGRESSION FACTOR', value: null, raw: s.aggressionFactor },
+    { label: 'AGGRESSION FACTOR', value: null, raw: s.aggressionFactor, info: 'aggressionFactor' },
   ];
   cards.forEach(c => {
     const display =
@@ -75,16 +75,24 @@ export function statGridHtml(hands, format, labelFormat) {
     html +=
       '<div class="stat-card ' +
       (c.key ? cls(c.value, c.key) : '') +
-      '"><div class="label">' +
+      '" role="button" tabindex="0" aria-expanded="false" data-stat-info="' +
+      (c.key || c.info) +
+      '" title="What does ' +
       c.label +
-      '</div><div class="value">' +
+      ' mean?"><div class="label">' +
+      c.label +
+      ' <span class="stat-info-mark" aria-hidden="true">?</span></div><div class="value">' +
       display +
       '</div>' +
       rangeLine(c.key ? s.counts[c.key] : null) +
       (c.key ? targetLine(c.key) : '') +
       '</div>';
   });
-  html += '</div>' + breakdownHtml(hands) + targetEditorHtml(format, targets, custom) + '</div>';
+  html +=
+    '</div><div class="stat-help" hidden></div>' +
+    breakdownHtml(hands) +
+    targetEditorHtml(format, targets, custom) +
+    '</div>';
   return html;
 }
 
@@ -190,8 +198,59 @@ function targetEditorHtml(format, targets, custom, forceOpen = false) {
   return h + '</div><button class="filter-btn" data-target-reset-all="1">Reset all to defaults</button></details>';
 }
 
+// The description shown under the grid when a stat card is clicked: full name, how it is counted,
+// how to read it, and this panel's target range for it.
+function statHelpHtml(card) {
+  const info = statInfo(card.dataset.statInfo);
+  if (!info) return '';
+  const target = card.querySelector('.target');
+  return (
+    '<div class="stat-help-name">' +
+    info.name +
+    '</div><p><b>How it is counted:</b> ' +
+    info.counts +
+    '</p><p><b>How to read it:</b> ' +
+    info.reading +
+    (target ? ' This format: ' + target.textContent + '.' : '') +
+    '</p>'
+  );
+}
+
+// Clicking a stat card (or pressing Enter or Space on it) opens its description under the grid;
+// clicking the same card again closes it. One description is open per panel at a time.
+function bindStatHelp(root) {
+  root.querySelectorAll('.stat-grid').forEach(grid => {
+    const help = grid.nextElementSibling;
+    if (!help || !help.classList.contains('stat-help')) return;
+    const cards = grid.querySelectorAll('.stat-card[data-stat-info]');
+    const toggle = card => {
+      const opening = card.getAttribute('aria-expanded') !== 'true';
+      cards.forEach(c => {
+        c.setAttribute('aria-expanded', 'false');
+        c.classList.remove('selected');
+      });
+      if (opening) {
+        help.innerHTML = statHelpHtml(card);
+        card.setAttribute('aria-expanded', 'true');
+        card.classList.add('selected');
+      }
+      help.hidden = !opening;
+    };
+    cards.forEach(card => {
+      card.addEventListener('click', () => toggle(card));
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggle(card);
+        }
+      });
+    });
+  });
+}
+
 // Called by the views after they insert stat panels.
 export function bindTargetEditors(root) {
+  bindStatHelp(root);
   const redraw = () => currentRerender && currentRerender();
   root.querySelectorAll('.target-editor').forEach(ed => {
     const format = ed.dataset.format;

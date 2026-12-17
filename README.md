@@ -44,10 +44,14 @@ infrastructure-as-code for hosting.
 
 ### What you get
 
-- **Stats, one panel per format:** VPIP, PFR, 3-bet, 3-bet defense, fold to 3-bet,
-  c-bet, fold to c-bet, check-raise, WTSD, W$SD and aggression factor. Formats (regular,
-  turbo, hyper, satellite) are classified from the tournament name and kept separate,
-  because correct strategy differs too much between them to blend the numbers.
+- **Stats, one panel per format:** VPIP, PFR, 3-bet, fold to 3-bet, c-bet, fold to
+  c-bet, check-raise, WTSD, W$SD and aggression factor. Formats (regular, turbo, hyper,
+  satellite) are classified from the tournament name and kept separate, because correct
+  strategy differs too much between them to blend the numbers.
+- **What each stat means:** click a stat card (or tab to it and press Enter) to open a
+  description under the grid: the full name behind the letters (WTSD is "went to
+  showdown"), exactly how it's counted, how to read a high or low number, and the target.
+  Click the card again to close it. The wording lives in `src/engine/statInfo.js`.
 - **How reliable each stat is:** every stat card shows a 95% confidence range and its
   sample, e.g. "likely 6–24% · 50 chances": the band your true rate most likely sits
   in. Small samples give wide ranges, so a red number from a handful of chances

@@ -107,7 +107,6 @@ export function dayComparisonHtml(groups, selectedFormats, selectedDayDates) {
     { key: 'vpip', label: 'VPIP' },
     { key: 'pfr', label: 'PFR' },
     { key: 'threeBet', label: '3-BET' },
-    { key: 'threeBetDefense', label: '3B DEFENSE' },
     { key: 'foldToThreeBet', label: 'FOLD TO 3B' },
     { key: 'cbet', label: 'C-BET' },
     { key: 'foldToCbet', label: 'FOLD TO C-BET' },
