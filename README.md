@@ -128,6 +128,13 @@ infrastructure-as-code for hosting.
   green when it beat the equity the call needed. The range comes from editable preflop
   charts (the **Ranges** tab), narrowed by what the player did after the flop. It's an
   estimate, not a solver.
+- **Table positions (Settings > Ranges):** a picture of the table for 2 to 10 players
+  names every seat (UTG = under the gun, HJ = hijack, CO = cutoff, BTN = button, SB/BB =
+  small and big blind), numbers the order of action before the flop, and explains each
+  seat when tapped. Tapping a seat opens its opening-range chart below. Opening ranges
+  depend on how many players are still to act behind you, not the seat's name, so UTG
+  opens 12% of hands at 10 players but about 20% at 6. Change the table size to see the
+  matrix change.
 - **Villain's estimated range:** each hand's detail shows a heat map of the main opponent's
   likely hands street by street (an estimate from the range model), with their real hand outlined
   when it was shown. In the advanced quiz, your painted range is compared with the same estimate.

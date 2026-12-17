@@ -7,6 +7,8 @@ import {
   callEquities,
   createRangeStore,
   equityVsCombos,
+  openKeyFor,
+  playersBehind,
   preflopRangeKey,
   rangeShare,
   villainCombos,
@@ -29,7 +31,7 @@ function combosOf(range, dead) {
 
 describe('default ranges', () => {
   it('sizes each chart close to its target percentage', () => {
-    expect(rangeShare(ranges.open_UTG)).toBeCloseTo(0.14, 1);
+    expect(rangeShare(ranges.open_UTG)).toBeCloseTo(0.12, 1);
     expect(rangeShare(ranges.open_BTN)).toBeCloseTo(0.45, 1);
     expect(rangeShare(ranges.threeBet)).toBeGreaterThan(0.06);
     expect(rangeShare(ranges.threeBet)).toBeLessThan(0.09);
@@ -53,11 +55,37 @@ describe('default ranges', () => {
 });
 
 describe('preflopRangeKey', () => {
-  const hand = parseAll(SAMPLE)[1]; // UTG opens to 2bb, Hero calls in the big blind
+  const hand = parseAll(SAMPLE)[1]; // 6 seated: UTG opens to 2bb, Hero calls in the big blind
 
   it('reads opens and big blind defends', () => {
-    expect(preflopRangeKey(hand, '6c92fa0e')).toBe('open_UTG');
+    // UTG at a 6-player table has 5 players behind, the same as MP+1 at a 10-player table.
+    expect(preflopRangeKey(hand, '6c92fa0e')).toBe('open_MP+1');
     expect(preflopRangeKey(hand, 'Hero')).toBe('bbDefend');
+  });
+});
+
+describe('open charts by players still to act', () => {
+  it('counts the players behind each seat, blinds included', () => {
+    expect(playersBehind('UTG', 10)).toBe(9);
+    expect(playersBehind('UTG', 6)).toBe(5);
+    expect(playersBehind('BTN', 6)).toBe(2);
+    expect(playersBehind('BTN', 2)).toBe(2);
+    expect(playersBehind('SB', 7)).toBe(1);
+    expect(playersBehind('BB', 7)).toBeNull();
+  });
+
+  it('widens the same seat name at smaller tables', () => {
+    expect(openKeyFor('UTG', 10)).toBe('open_UTG');
+    expect(openKeyFor('UTG', 9)).toBe('open_UTG+1');
+    expect(openKeyFor('UTG', 7)).toBe('open_MP');
+    expect(openKeyFor('UTG', 6)).toBe('open_MP+1');
+    expect(openKeyFor('UTG', 5)).toBe('open_HJ');
+    expect(openKeyFor('CO', 6)).toBe('open_CO');
+    expect(openKeyFor('BTN', 3)).toBe('open_BTN');
+    expect(openKeyFor('SB', 6)).toBe('open_SB');
+    expect(openKeyFor('BB', 6)).toBeNull();
+    expect(openKeyFor('UTG', 12)).toBe('open_UTG');
+    expect(rangeShare(ranges[openKeyFor('UTG', 6)])).toBeGreaterThan(rangeShare(ranges[openKeyFor('UTG', 9)]));
   });
 });
 
