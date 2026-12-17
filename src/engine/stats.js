@@ -2,7 +2,9 @@
 import { parseCard, bestHand } from './cards.js';
 import { detectPreflopRace } from './races.js';
 import { moreFlags } from './moreFlags.js';
-import { hasFlushDraw, hasOpenEndedStraightDraw } from './handCategories.js';
+import { hasFlushDraw, hasOpenEndedStraightDraw, riverCompletedDraws } from './handCategories.js';
+
+export { riverCompletedDraws };
 import { computeHandPositions, hasPositionOn } from './positions.js';
 import { foldEquity } from './foldEstimate.js';
 
@@ -53,31 +55,6 @@ export function roughOuts(heroCards, board, ev) {
     if (hasOpenEndedStraightDraw(hole, cards)) outs += 8;
   }
   return Math.min(outs, 15);
-}
-
-// Did the river complete the obvious draws? True when the river is the third (or later) card of its
-// suit on the board, or makes three board cards within a straight's span, and Hero's own hand
-// isn't that straight or flush (or better). Folding to a bet then is usually right: few bluffs
-// are left in the bettor's range, so the cheap-fold flag stays quiet.
-export function riverCompletedDraws(heroCards, board) {
-  if (board.length !== 5) return false;
-  const cards = board.map(parseCard);
-  const river = cards[4];
-  const ev = bestHand(heroCards, board);
-  if (ev && ev.category >= 4) return false;
-  const flush = cards.filter(c => c.suit === river.suit).length >= 3;
-  const ranks = new Set(cards.map(c => c.rank));
-  if (ranks.has(14)) ranks.add(1);
-  const riverRanks = river.rank === 14 ? [14, 1] : [river.rank];
-  let straight = false;
-  for (let low = 1; low <= 10 && !straight; low++) {
-    const inSpan = r => r >= low && r <= low + 4;
-    if (!riverRanks.some(inSpan)) continue;
-    let n = 0;
-    for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
-    if (n >= 3) straight = true;
-  }
-  return flush || straight;
 }
 
 // Top pair with a weak kicker that can easily be beaten: one hole card pairs the board's top card,

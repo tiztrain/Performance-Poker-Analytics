@@ -64,6 +64,9 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="raisefold">Raise-fold</button>' +
     '<button class="filter-btn" data-filter="committed">Committed folds</button>' +
     '<button class="filter-btn" data-filter="sizing">Unusual bet sizes</button>' +
+    '<button class="filter-btn" data-filter="protect">Small bets with a pair</button>' +
+    '<button class="filter-btn" data-filter="downgrade">River downgrades</button>' +
+    '<button class="filter-btn" data-filter="thinvalue">Thin value</button>' +
     '</div><div id="filter-desc" style="font-size:12px;color:var(--text-muted);margin-bottom:10px;display:none;"></div>' +
     // .table-scroll lets the table scroll sideways inside its panel on narrow phones,
     // instead of making the whole page scroll.
@@ -96,6 +99,9 @@ export function bindChartAndTable(hands, mountEl) {
   const missedValueMap = new Map(s.raw.missedValue.map(b => [b.handId, b]));
   const raiseFoldMap = new Map(s.raw.raiseFolds.map(b => [b.handId, b]));
   const committedMap = new Map(s.raw.committedFolds.map(b => [b.handId, b]));
+  const protectMap = new Map(s.raw.protection.map(b => [b.handId, b]));
+  const downgradeMap = new Map(s.raw.riverDowngrades.map(b => [b.handId, b]));
+  const thinValueMap = new Map(s.raw.thinValue.map(b => [b.handId, b]));
   const sizingMap = new Map();
   s.raw.sizing.forEach(b => {
     if (!sizingMap.has(b.handId)) sizingMap.set(b.handId, []);
@@ -128,6 +134,11 @@ export function bindChartAndTable(hands, mountEl) {
       'You raised, then folded to a re-raise on the same street, after putting in 20% or more of your starting stack. Worth checking whether the first raise or the fold was the mistake.',
     committed:
       'You folded after already putting in a third or more of your starting stack. With that much in, the pot odds often make calling better than folding.',
+    protect:
+      'Flop and turn bets of 25–50% of the pot with one pair on a two-tone or connected board, where draws and worse pairs get a cheap price. The SPR (stack-to-pot ratio) is noted when it is under 5.',
+    downgrade:
+      'River bets with one pair after your top pair on the turn got worse: an overcard landed, or a flush or straight draw got there. Worse hands mostly fold and better ones call.',
+    thinvalue: 'River bets with one pair after an opponent called both the flop and the turn of a draw-heavy board.',
     sizing:
       'Bets or raises after the flop under 25% or over 150% of the pot (all-ins excluded). Unusual sizes can be right, but are worth a look.',
   };
@@ -346,6 +357,9 @@ export function bindChartAndTable(hands, mountEl) {
       raisefold: raiseFoldMap,
       committed: committedMap,
       sizing: sizingMap,
+      protect: protectMap,
+      downgrade: downgradeMap,
+      thinvalue: thinValueMap,
     };
     return !maps[filter] || maps[filter].has(h.id);
   }

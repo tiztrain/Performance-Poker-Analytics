@@ -15,6 +15,7 @@ import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { DOMINATED } from './fixtures/dominatedHand.js';
 import { LIMP_RERAISE } from './fixtures/limpReraiseHand.js';
+import { WET_BOARD } from './fixtures/wetBoardHand.js';
 
 describe('computeStats (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -291,5 +292,35 @@ describe('small blind flat calls', () => {
 
   it('leaves calls from other seats alone', () => {
     expect(computeStats(parseAll(MULTIWAY)).raw.sbFlats).toHaveLength(0); // button call
+  });
+});
+
+describe('betting one pair on a wet board (modelled on a reviewed hand)', () => {
+  const raw = computeStats(parseAll(WET_BOARD)).raw;
+
+  it('flags the small flop and turn bets with top pair, with the SPR', () => {
+    expect(raw.protection.map(f => [f.street, f.pct, f.spr])).toEqual([
+      ['flop', 34, 4.3],
+      ['turn', 43, 2.4],
+    ]);
+    expect(raw.protection[0]).toMatchObject({ connected: true, twoTone: false });
+  });
+
+  it('flags the river bet after the king made the queens second pair', () => {
+    expect(raw.riverDowngrades).toEqual([expect.objectContaining({ index: 1, pct: 50, overcard: true })]);
+    expect(raw.thinValue).toHaveLength(0); // the downgrade flag covers it
+  });
+
+  it('calls a river bet on a blank thin value instead', () => {
+    const blank = computeStats(parseAll(WET_BOARD.replaceAll('Ks', '3h'))).raw;
+    expect(blank.riverDowngrades).toHaveLength(0);
+    expect(blank.thinValue).toEqual([expect.objectContaining({ street: 'river', caller: 'c0c00002' })]);
+  });
+
+  it('leaves bigger bets and dry boards alone', () => {
+    const bigger = WET_BOARD.replace('Hero: bets 370\nc0c00002: calls 370', 'Hero: bets 620\nc0c00002: calls 620');
+    expect(computeStats(parseAll(bigger)).raw.protection.map(f => f.street)).toEqual(['turn']);
+    const dry = computeStats(parseAll(WET_BOARD.replaceAll('9s', '4s').replaceAll('Td', '7d'))).raw;
+    expect(dry.protection.map(f => f.street)).toEqual(['turn']); // the 2d makes it two-tone
   });
 });

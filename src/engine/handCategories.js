@@ -118,3 +118,48 @@ export function postflopCategory(holeCards, boardCards) {
 export function categoryOnStreet(holeCards, boardCards, street) {
   return street === 'preflop' ? preflopCategory(holeCards) : postflopCategory(holeCards, boardCards);
 }
+
+// Did the river complete the obvious draws? True when the river is the third (or later) card of its
+// suit on the board, or makes three board cards within a straight's span, and Hero's own hand
+// isn't that straight or flush (or better). Folding to a bet then is usually right: few bluffs
+// are left in the bettor's range, so the cheap-fold flag stays quiet;
+// a one-pair river bet then is likely only called by better (the river-downgrade flag).
+export function riverCompletedDraws(heroCards, board) {
+  if (board.length !== 5) return false;
+  const cards = board.map(parseCard);
+  const river = cards[4];
+  const ev = bestHand(heroCards, board);
+  if (ev && ev.category >= 4) return false;
+  const flush = cards.filter(c => c.suit === river.suit).length >= 3;
+  const ranks = new Set(cards.map(c => c.rank));
+  if (ranks.has(14)) ranks.add(1);
+  const riverRanks = river.rank === 14 ? [14, 1] : [river.rank];
+  let straight = false;
+  for (let low = 1; low <= 10 && !straight; low++) {
+    const inSpan = r => r >= low && r <= low + 4;
+    if (!riverRanks.some(inSpan)) continue;
+    let n = 0;
+    for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
+    if (n >= 3) straight = true;
+  }
+  return flush || straight;
+}
+
+// How wet (draw-heavy) a board is: two-tone (two or more cards of one suit, so flush draws are
+// possible) and connected (three different ranks within a straight's span, so straights and
+// straight draws are likely).
+export function boardTexture(board) {
+  const cards = board.map(parseCard);
+  const suits = {};
+  cards.forEach(c => (suits[c.suit] = (suits[c.suit] || 0) + 1));
+  const twoTone = Object.values(suits).some(n => n >= 2);
+  const ranks = new Set(cards.map(c => c.rank));
+  if (ranks.has(14)) ranks.add(1);
+  let connected = false;
+  for (let low = 1; low <= 10 && !connected; low++) {
+    let n = 0;
+    for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
+    if (n >= 3) connected = true;
+  }
+  return { twoTone, connected, wet: twoTone || connected };
+}

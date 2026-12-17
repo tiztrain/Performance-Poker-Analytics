@@ -6,6 +6,8 @@
 // recorded in docs/ROADMAP.md section 9 so they can be changed:
 // - expensive call, weak continue, weak top pair, 3-bet called with a dominated hand: the call size (weight 1)
 // - small blind flat call: the call (weight 0.5; a habit prompt more than a big mistake)
+// - river downgrade: the river bet (weight 1); thin value: the river bet (weight 0.5); small bet with a pair
+//   on a wet board: the pot (weight 0.3)
 // - small isolation raise: the raise size (weight 0.2, like other sizing prompts)
 // - push/fold mistake: its cost in EV (weight 5, since it is already a loss, not just a stake)
 // - cheap fold: the pot given up (weight 0.5)
@@ -137,6 +139,39 @@ export function reasonsForHand(hand, raw, extras = {}) {
         weight: 1,
       }),
     );
+  (raw.protection || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'protection',
+        street: f.street,
+        label: `Bet only ${f.pct}% of the pot on the ${f.street} with one pair on a wet board`,
+        stake: (heroAction(hand, f.street, ['bet', 'raise']) || {}).potBefore / bb || 0,
+        weight: 0.3,
+      }),
+    );
+  (raw.riverDowngrades || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'riverDowngrade',
+        street: 'river',
+        label: 'Bet the river after top pair got worse',
+        stake: (hand.streets.river[f.index].amount || 0) / bb,
+        weight: 1,
+      }),
+    );
+  (raw.thinValue || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'thinValue',
+        street: 'river',
+        label: 'Bet one pair on the river after two calls on a wet board',
+        stake: (hand.streets.river[f.index].amount || 0) / bb,
+        weight: 0.5,
+      }),
+    );
   (raw.sizing || [])
     .filter(f => f.handId === hand.id)
     .forEach(f =>
@@ -219,6 +254,9 @@ export function drillDecision(hand, reasons) {
     'raiseFold',
     'cheapFold',
     'missedValue',
+    'riverDowngrade',
+    'thinValue',
+    'protection',
     'sizing',
     'smallIso',
     'missed3b',
@@ -233,7 +271,7 @@ export function drillDecision(hand, reasons) {
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
-  else if (reason.type === 'missedValue' || reason.type === 'sizing' || reason.type === 'smallIso')
+  else if (['missedValue', 'sizing', 'smallIso', 'protection', 'riverDowngrade', 'thinValue'].includes(reason.type))
     action = heroAction(hand, street, ['check', 'bet', 'raise']);
   else action = heroAction(hand, street, ['fold', 'call', 'raise', 'bet', 'check']);
   if (!action) return null;

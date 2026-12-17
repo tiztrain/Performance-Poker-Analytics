@@ -206,6 +206,48 @@ export function handFlags(hand) {
             '. A bigger bet could have won more.',
     ),
   );
+  raw.protection.forEach(f =>
+    add(
+      'protect',
+      f,
+      'small bet, pair',
+      'flag',
+      'You bet ' +
+        f.pct +
+        '% of the pot ' +
+        STREET_WORD[f.street] +
+        ' with one pair on a ' +
+        [f.connected ? 'connected' : '', f.twoTone ? 'two-tone' : ''].filter(Boolean).join(', ') +
+        ' board' +
+        (f.spr < 5 ? ', with an SPR of ' + f.spr + ' (your stack is under 5 pots)' : '') +
+        '. Draws and worse pairs call cheaply. A bet of 55–75% charges them and builds the pot. Was a bigger bet better?',
+    ),
+  );
+  raw.riverDowngrades.forEach(f =>
+    add(
+      'downgrade',
+      f,
+      'hand got worse',
+      'flag',
+      'Your top pair on the turn got worse on the river (' +
+        [f.overcard ? 'an overcard landed' : '', f.drawsIn ? 'a flush or straight draw got there' : '']
+          .filter(Boolean)
+          .join(', and ') +
+        '), and you still bet ' +
+        f.pct +
+        '% of the pot. Worse hands mostly fold and better ones call. Would checking have been better?',
+    ),
+  );
+  raw.thinValue.forEach(f =>
+    add(
+      'thinvalue',
+      f,
+      'thin value',
+      'flag',
+      'You bet one pair on the river after an opponent called the flop and the turn of a draw-heavy board. ' +
+        'Hands that call three streets there often beat one pair. Did enough worse hands call?',
+    ),
+  );
   raw.raiseFolds.forEach(f =>
     add(
       'raisefold',
