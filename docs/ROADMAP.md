@@ -358,3 +358,17 @@ Choices made while building without the owner present. Each can be changed; say 
   it under that action with a sentence on why. Coin flips point at Hero's last preflop raise or call (the one that put
   the stack in). Calling an all-in open no longer counts as a 3-bet chance (it can't be re-raised), so it no longer
   gets the "3-bet spot?" flag and no longer lowers the 3-bet stat.
+- **Flag accuracy (from a reviewed three-way hand):**
+  - _Equity against everyone still in._ "You had ~X%" and the play-quality score now estimate Hero's share of the pot
+    against every opponent still in the hand, not only the bettor. Before the flop that means players who have already
+    put chips in voluntarily; players still to act behind are left out. In the reviewed hand the turn estimate fell from
+    about 24% (against the bettor) to about 9% (against both).
+  - _Weak-call flag._ It stays quiet when Hero's call closes the action (nobody behind can raise) and needs 20% or
+    less, or when a rough outs count covers the price with a 5-point margin for showdown value. Outs: 5 for a pair made
+    with one hole card, 2 for an underpair, 3 per overcard, 9 for a flush draw, 8 for an open-ended straight draw
+    (capped at 15), at 4% each on the flop and 2.2% on the turn. Gutshots are not counted.
+  - _Play-quality score is unchanged in spirit:_ it still counts a call below the needed equity as a mistake even when
+    the weak-call flag is quiet, because it measures raw equity, not implied odds.
+  - _Missed 3-bet flag._ Only hands worth 3-betting are flagged: value hands 99+, AK, AQ, AJs, ATs, KQs, KJs and the
+    usual bluffs A5s-A2s, KTs, K9s. Calling with anything else (T6s, small pairs, KQo) is a normal call or fold. The 3-bet
+    stat itself still counts every chance.

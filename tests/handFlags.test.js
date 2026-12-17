@@ -4,11 +4,17 @@ import { demoHistoryText } from '../src/engine/demoHands.js';
 import { parseAll } from '../src/engine/parser.js';
 import { computeStats } from '../src/engine/stats.js';
 import { SAMPLE } from '../src/sample-hand.js';
+import { MULTIWAY } from './fixtures/multiwayHand.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
 const SMALL_BET = parseAll(
   SAMPLE.replace('Hero: bets 891\n6c92fa0e: calls 891', 'Hero: bets 200\n6c92fa0e: calls 200'),
 )[1];
+
+// The three-way hand with a 2,000 turn bet: third pair calling 21%, a weak-call flag.
+const WEAK_CALL = parseAll(
+  MULTIWAY.replace(/bets 1,200\nd0d00003: calls 1,200\nHero: calls 1,200/, m => m.replaceAll('1,200', '2,000')),
+)[0];
 
 // The demo history has plenty of every kind of flag.
 const hands = parseAll(demoHistoryText({ seed: 7, endDate: '2026-12-17' }));
@@ -29,11 +35,17 @@ const EXPECTED_ACTION = {
 };
 
 describe('handFlags', () => {
-  it('finds every kind of flag in the demo hands (sizing in a hand made for it)', () => {
+  it('finds every kind of flag in the demo hands (sizing and weak calls in hands made for them)', () => {
     const kinds = new Set(all.map(([, f]) => f.key));
     Object.keys(EXPECTED_ACTION)
-      .filter(k => k !== 'sizing')
+      .filter(k => k !== 'sizing' && k !== 'weak')
       .forEach(k => expect(kinds, k).toContain(k));
+  });
+
+  it('points a weak-call flag at the turn call', () => {
+    const f = handFlags(WEAK_CALL).find(x => x.key === 'weak');
+    expect(f).toMatchObject({ street: 'turn', index: 2 });
+    expect(WEAK_CALL.streets.turn[2]).toMatchObject({ player: 'Hero', action: 'call', amount: 2000 });
   });
 
   it('points a sizing flag at the bet, with its size', () => {

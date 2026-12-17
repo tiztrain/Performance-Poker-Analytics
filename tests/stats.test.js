@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { parseAll } from '../src/engine/parser.js';
-import { computeStats } from '../src/engine/stats.js';
+import { computeStats, isThreeBetCandidate, roughOuts } from '../src/engine/stats.js';
+import { bestHand } from '../src/engine/cards.js';
 import { SAMPLE } from '../src/sample-hand.js';
+import { MULTIWAY } from './fixtures/multiwayHand.js';
 
 describe('computeStats (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -64,5 +66,65 @@ describe('computeStats weak-continuation heuristic', () => {
     const stats = computeStats([hand]);
     expect(stats.raw.weakContinues).toHaveLength(1);
     expect(stats.raw.weakContinues[0].handClass).toBe('Pair');
+  });
+});
+
+describe('weak calls that are priced in', () => {
+  it('stays quiet on a cheap call that closes the action (third pair, 17%, three-way)', () => {
+    const raw = computeStats(parseAll(MULTIWAY)).raw;
+    expect(raw.weakContinues).toHaveLength(0);
+  });
+
+  it('flags the same turn call when it needs more than 20%', () => {
+    const bigger = MULTIWAY.replace(/bets 1,200\nd0d00003: calls 1,200\nHero: calls 1,200/, m =>
+      m.replaceAll('1,200', '2,000'),
+    );
+    const raw = computeStats(parseAll(bigger)).raw;
+    expect(raw.weakContinues).toHaveLength(1);
+    expect(raw.weakContinues[0]).toMatchObject({ street: 'turn', equityNeeded: '21.3', outs: 5 });
+  });
+
+  it('stays quiet when the outs cover the price (a flush draw)', () => {
+    const hand = {
+      id: 'h3',
+      heroCards: ['6s', '5s'],
+      streets: {
+        preflop: [],
+        flop: [{ player: 'Hero', action: 'call', amount: 100, potBefore: 200 }],
+        turn: [],
+        river: [],
+      },
+      board: { flop: ['Ks', 'Qs', '2d'], turn: null, river: null },
+    };
+    // 9 outs × 4% = 36% (+5%) against 33% needed.
+    expect(computeStats([hand]).raw.weakContinues).toHaveLength(0);
+  });
+
+  it('counts outs roughly', () => {
+    const outs = (hole, board) => roughOuts(hole, board, bestHand(hole, board));
+    expect(outs(['Ts', '6s'], ['Kd', 'Qh', '6c', '2h'])).toBe(5); // trips or two pair
+    expect(outs(['3s', '3h'], ['Kd', 'Qh', '9c'])).toBe(2); // a set
+    expect(outs(['As', 'Jh'], ['Kd', '7h', '2c'])).toBe(3); // the ace makes top pair
+    expect(outs(['6s', '5s'], ['Ks', 'Qs', '2d'])).toBe(9); // flush draw
+    expect(outs(['9s', '8s'], ['7s', '6s', '2d'])).toBe(15); // both draws, capped
+  });
+});
+
+describe('missed 3-bets', () => {
+  it('only flags hands worth 3-betting', () => {
+    expect(computeStats(parseAll(MULTIWAY)).raw.threeBetOppsMissed).toHaveLength(0); // T6s: call or fold
+    const a5s = MULTIWAY.replace('Dealt to Hero [Ts 6s]', 'Dealt to Hero [As 5s]');
+    const raw = computeStats(parseAll(a5s)).raw;
+    expect(raw.threeBetOppsMissed).toHaveLength(1);
+    expect(raw.threeBetOpps).toBe(1);
+  });
+
+  it('knows the candidate hands', () => {
+    ['Ah Ad', '9c 9d', 'Ah Kd', 'Qs Ac', 'Js As', 'Kh Qh', 'Ad 5d', '9h Kh'].forEach(h =>
+      expect(isThreeBetCandidate(h.split(' ')), h).toBe(true),
+    );
+    ['Ts 6s', '8c 8d', 'Ah Jd', 'Kh Qd', 'Jh Th', '7d 6d'].forEach(h =>
+      expect(isThreeBetCandidate(h.split(' ')), h).toBe(false),
+    );
   });
 });

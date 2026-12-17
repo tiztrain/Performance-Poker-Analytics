@@ -2,6 +2,54 @@
 import { parseCard, bestHand } from './cards.js';
 import { detectPreflopRace } from './races.js';
 import { moreFlags } from './moreFlags.js';
+import { hasFlushDraw, hasOpenEndedStraightDraw } from './handCategories.js';
+
+// Hands worth flagging when Hero only called an open: strong value 3-bets (99+, AK, AQ, AJs, ATs,
+// KQs, KJs) and the usual 3-bet bluffs (A5s-A2s: they block aces and make wheels; K9s, KTs).
+// Other hands, like T6s, are calls or folds, so calling isn't a missed 3-bet. A judgement call,
+// recorded in docs/ROADMAP.md section 9.
+const THREE_BET_HANDS = new Set('99 TT JJ QQ KK AA AKs AKo AQs AQo AJs ATs KQs KJs A5s A4s A3s A2s KTs K9s'.split(' '));
+
+// The grid name of two hole cards, e.g. ['Ts', '6s'] -> 'T6s'.
+function handCell(cards) {
+  const [a, b] = cards.map(parseCard).sort((x, y) => y.rank - x.rank);
+  const name = r => 'AKQJT98765432'[14 - r];
+  if (a.rank === b.rank) return name(a.rank) + name(b.rank);
+  return name(a.rank) + name(b.rank) + (a.suit === b.suit ? 's' : 'o');
+}
+
+export function isThreeBetCandidate(cards) {
+  return !!cards && THREE_BET_HANDS.has(handCell(cards));
+}
+
+// A rough count of the cards that would improve Hero (outs), for the weak-call check:
+// - a pair made with one hole card: 5 (2 for trips, 3 for two pair); a pocket pair below the
+//   board: 2 (a set); otherwise 3 for each hole card above the board (it would make top pair);
+// - plus 9 for a flush draw and 8 for an open-ended straight draw, capped at 15.
+export function roughOuts(heroCards, board, ev) {
+  const hole = heroCards.map(parseCard);
+  const cards = board.map(parseCard);
+  const top = Math.max(...cards.map(c => c.rank));
+  let outs;
+  if (ev.category === 1 && hole[0].rank === hole[1].rank) outs = 2;
+  else if (ev.category === 1 && hole.some(c => c.rank === ev.tiebreak[0])) outs = 5;
+  else outs = 3 * hole.filter(c => c.rank > top).length;
+  if (board.length < 5) {
+    if (hasFlushDraw(hole, cards)) outs += 9;
+    if (hasOpenEndedStraightDraw(hole, cards)) outs += 8;
+  }
+  return Math.min(outs, 15);
+}
+
+// Rough equity from outs: about 2.2% per out with one card to come (turn), 4% with two (flop),
+// none on the river.
+const PER_OUT = { flop: 0.04, turn: 0.022, river: 0 };
+// Showdown value and rounding: a weak call is flagged only when the rough equity plus this
+// margin is still below what the call needs.
+export const WEAK_CALL_MARGIN = 0.05;
+// A call that closes the action (nobody left to raise behind) and needs no more than this is too
+// cheap to flag.
+export const CHEAP_CLOSE = 0.2;
 
 export function computeStats(hands) {
   const s = {
@@ -53,7 +101,7 @@ export function computeStats(hands) {
       );
       s.threeBetOpps++;
       if (heroRaiseAfterOpen) s.threeBets++;
-      else if (heroCallAfterOpen)
+      else if (heroCallAfterOpen && isThreeBetCandidate(h.heroCards))
         s.threeBetOppsMissed.push({
           handId: h.id,
           street: 'preflop',
@@ -155,12 +203,22 @@ export function computeStats(hands) {
               const distinctBoardRanks = [...new Set(boardSoFar.map(c => parseCard(c).rank))].sort((x, y) => y - x);
               const secondBoardRank = distinctBoardRanks.length > 1 ? distinctBoardRanks[1] : distinctBoardRanks[0];
               const isWeak = ev.category === 0 || (ev.category === 1 && ev.tiebreak[0] < secondBoardRank);
-              if (isWeak) {
+              // Not a mistake if the price was right: stay quiet when the call closes the action
+              // cheaply, or when the cards that would improve the hand cover the price.
+              const closesAction = h.streets[street]
+                .slice(index + 1)
+                .every(x => x.action === 'fold' || x.action === 'call');
+              const cheapClose = closesAction && equityNeeded <= CHEAP_CLOSE;
+              const outs = roughOuts(h.heroCards, boardSoFar, ev);
+              const priced = outs * PER_OUT[street] + WEAK_CALL_MARGIN >= equityNeeded;
+              if (isWeak && !cheapClose && !priced) {
                 s.weakContinues.push({
                   handId: h.id,
                   street,
                   index,
                   handClass: ev.name,
+                  equityNeeded: (equityNeeded * 100).toFixed(1),
+                  outs,
                   callAmount: a.amount,
                   potBefore: a.potBefore,
                 });

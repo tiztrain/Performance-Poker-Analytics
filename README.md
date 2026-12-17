@@ -130,8 +130,10 @@ infrastructure-as-code for hosting.
   accounts get 3 messages a day. The hand is sent to the app's own API, not straight
   to Anthropic from your browser, and opponents are still anonymised.
 - **Range model:** each of your calls in the hand detail also shows your estimated
-  equity against the caller's likely range ("you had ~39% vs their estimated range"),
-  green when it beat the equity the call needed. The range comes from editable preflop
+  equity against the bettor's likely range ("you had ~39% vs their estimated range"),
+  green when it beat the equity the call needed. In a pot with more than one opponent
+  left, it's your share against all of them ("vs 2 opponents' estimated ranges"), since
+  one range would overstate your chances. The range comes from editable preflop
   charts (the **Ranges** tab), narrowed by what the player did after the flop. It's an
   estimate, not a solver.
 - **Table positions (Settings > Ranges):** a picture of the table for 2 to 10 players
@@ -182,14 +184,14 @@ infrastructure-as-code for hosting.
 - **Stack-impact chart:** bb or chips won and lost on each hand, in time order.
 - **Hand table**, with these filters:
 
-  | Filter                    | Shows                                                                   |
-  | ------------------------- | ----------------------------------------------------------------------- |
-  | Went to showdown          | Hands that reached a real showdown                                      |
-  | Flagged calls             | Calls where the pot odds required more than 40% equity                  |
-  | Possibly should've folded | Calls with no pair, or a pair below the board's second-highest card     |
-  | Flagged folds             | Folds where you needed under 20% equity to continue                     |
-  | Missed 3-bet spots        | Hands where you called an opening raise instead of re-raising           |
-  | Coin flips / races        | Preflop all-in style spots that showed down as a flip or dominated pair |
+  | Filter                    | Shows                                                                                                                                                               |
+  | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Went to showdown          | Hands that reached a real showdown                                                                                                                                  |
+  | Flagged calls             | Calls where the pot odds required more than 40% equity                                                                                                              |
+  | Possibly should've folded | Calls with no pair, or a pair below the board's second-highest card, unless rough outs (plus a margin) cover the price or the call closes the action at 20% or less |
+  | Flagged folds             | Folds where you needed under 20% equity to continue                                                                                                                 |
+  | Missed 3-bet spots        | Hands worth 3-betting (99+, AK, AQ, AJs, ATs, KQs, KJs, A5s-A2s, KTs, K9s) where you only called an open                                                            |
+  | Coin flips / races        | Preflop all-in style spots that showed down as a flip or dominated pair                                                                                             |
 
 ### Limits
 

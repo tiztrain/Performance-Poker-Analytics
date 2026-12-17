@@ -64,7 +64,11 @@ export function handFlags(hand) {
         STREET_WORD[f.street] +
         ' holding ' +
         f.handClass.toLowerCase() +
-        ', below the second-highest board card. Worth checking whether a fold was better.',
+        ', below the second-highest board card, at a price needing ' +
+        f.equityNeeded +
+        '% that your ' +
+        f.outs +
+        ' rough outs don’t cover. Worth checking whether a fold was better.',
     ),
   );
   raw.cheapFolds.forEach(f =>
@@ -86,7 +90,7 @@ export function handFlags(hand) {
       f,
       '3-bet spot?',
       'win',
-      'You called an open raise instead of re-raising. A prompt about your 3-bet rate, not a verdict on this hand.',
+      'You called an open raise with a hand that often re-raises here, as value or as a bluff. A prompt, not a verdict.',
     ),
   );
   raw.preflopRaces.forEach(r =>

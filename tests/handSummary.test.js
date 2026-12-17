@@ -202,7 +202,8 @@ describe('handToClaudeText', () => {
 
 describe('flagReasonsForHand', () => {
   it('turns the stat flags for a hand into readable reasons', () => {
-    const hands = parseAll(SAMPLE);
+    // Sample hand 2 with Hero holding A-Q instead of Q-8 (a hand worth 3-betting).
+    const hands = parseAll(SAMPLE.replace('Dealt to Hero [Qs 8c]', 'Dealt to Hero [As Qc]'));
     const raw = computeStats(hands).raw;
     expect(flagReasonsForHand(raw, '162993700002')).toEqual([
       'Called an opening raise instead of 3-betting (a 3-bet frequency prompt, not a verdict).',
