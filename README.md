@@ -71,10 +71,10 @@ infrastructure-as-code for hosting.
   of your stack in), committed folds (folding with a third or more of your stack in)
   and unusual bet sizes (under 25% or over 150% of the pot after the flop), each with a
   hand-table filter. Every call in the hand detail shows the equity it needed.
-- **Where each flag points:** a flag's tag in the hand table names the street it's about
-  (e.g. "missed value? · river"; hover for why). Open the hand and the flagged action is
-  marked with a red bar, with the flag and a sentence on why it was flagged right under
-  it, e.g. "You checked the river holding two pair. A bet could have been called by
+- **Where each flag points:** the hand table shows each flag's short name (e.g. "missed
+  value?"; hover for why). Open the hand and the flagged action is
+  marked with a red bar, with the flag (now naming the street) and a sentence on why it
+  was flagged right under it, e.g. "You checked the river holding two pair. A bet could have been called by
   worse hands." The wording lives in `src/engine/handFlags.js`.
 - **Copy for Claude:** open any hand and click **Copy for Claude** to copy it as text for
   a chat with an AI. It includes positions, stacks and every action in big blinds, bet

@@ -366,7 +366,7 @@ export function bindChartAndTable(hands, mountEl) {
         : '';
       // Each flag names the street it's about; hover (or open the hand) for what it means.
       const flagTags = handFlags(h)
-        .map(f => ' <span class="tag ' + f.tone + '" title="' + escAttr(f.why) + '">' + f.tag + '</span>')
+        .map(f => ' <span class="tag ' + f.tone + '" title="' + escAttr(f.why) + '">' + f.label + '</span>')
         .join('');
 
       // A preflop fold with nothing flagged on it is the least interesting row on the page -

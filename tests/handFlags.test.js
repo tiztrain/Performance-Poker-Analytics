@@ -56,9 +56,10 @@ describe('handFlags', () => {
     });
   });
 
-  it('names the street in the tag and explains it in a sentence', () => {
+  it('has a short label for the table, the street in the detail tag, and a sentence', () => {
     all.forEach(([, f]) => {
-      expect(f.tag).toContain(f.street);
+      expect(f.label).not.toMatch(/preflop|flop|turn|river/);
+      expect(f.tag).toBe(f.label + ' · ' + f.street);
       expect(f.why.length).toBeGreaterThan(40);
       expect(['flag', 'win', 'info']).toContain(f.tone);
     });

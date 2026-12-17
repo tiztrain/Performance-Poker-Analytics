@@ -31,14 +31,15 @@ function commitIndex(hand) {
 }
 
 // Every flag on this hand, in the order its actions happened. Each is
-// { key, street, index, tag, tone, why }: key matches the hand table's filter of the same flag,
-// index is the action's position in hand.streets[street] (null if it isn't one action), tag is the
-// short label for the table, tone is the tag's colour (flag, win or info), why is the sentence.
+// { key, street, index, label, tag, tone, why }: key matches the hand table's filter of the same flag,
+// index is the action's position in hand.streets[street] (null if it isn't one action), label is
+// the short name for the hand table's row (e.g. "missed value?"), tag adds the street for the hand's
+// detail ("missed value? · river"), tone is the tag's colour (flag, win or info), why is the sentence.
 export function handFlags(hand) {
   const raw = computeStats([hand]).raw;
   const out = [];
   const add = (key, f, tag, tone, why) =>
-    out.push({ key, street: f.street, index: f.index ?? null, tag: tag + ' · ' + f.street, tone, why });
+    out.push({ key, street: f.street, index: f.index ?? null, label: tag, tag: tag + ' · ' + f.street, tone, why });
 
   raw.bigCalls.forEach(f =>
     add(
