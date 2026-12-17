@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { parseAll } from '../src/engine/parser.js';
+import { parseAll, parseHand } from '../src/engine/parser.js';
 import { SAMPLE } from '../src/sample-hand.js';
+import { MULTIWAY } from './fixtures/multiwayHand.js';
 
 describe('parseAll (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -57,5 +58,19 @@ describe('parseAll (SAMPLE fixture)', () => {
     expect(h.board.flop).toEqual(['4s', '7c', '9h']);
     expect(h.board.turn).toBe('5s');
     expect(h.board.river).toBe('6c');
+  });
+});
+
+describe('pot at the start of each street', () => {
+  it('records the pot as each street starts, and the final pot', () => {
+    const hand = parseHand(MULTIWAY);
+    // Blinds 100 + 200; three players in for 500 each; 600 each on the flop; 1,200 each on the turn.
+    expect(hand.streetPots).toEqual({ preflop: 300, flop: 1600, turn: 3400, river: 7000 });
+    expect(hand.pot).toBe(7000);
+  });
+
+  it('leaves out streets the hand never reached', () => {
+    const folded = parseAll(SAMPLE)[0];
+    expect(Object.keys(folded.streetPots)).toEqual(['preflop']);
   });
 });

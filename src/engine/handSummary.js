@@ -143,7 +143,8 @@ export function handToClaudeText(hand, flagReasons = [], options = {}) {
     const acts = hand.streets[street];
     if (street !== 'preflop' && !streetHasBoard(hand, street)) return;
     const firstWithPot = acts.find(a => typeof a.potBefore === 'number');
-    const pot = firstWithPot ? firstWithPot.potBefore : hand.summary.totalPot;
+    const recorded = hand.streetPots && hand.streetPots[street];
+    const pot = recorded !== undefined ? recorded : firstWithPot ? firstWithPot.potBefore : hand.summary.totalPot;
     out.push('');
 
     let header = street.charAt(0).toUpperCase() + street.slice(1);
