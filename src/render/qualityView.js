@@ -1,13 +1,13 @@
 // ---------- Play quality tab ----------
 // Mistake cost (engine/quality.js) per tournament and across saved history: big blinds per 100
 // hands and % of stack per 100 hands, by stage, with each tournament's three costliest decisions.
-// Lower is better. Worked out when the tab is first opened, with a progress count.
+// Lower is better. Worked out when the tab is first opened, with a progress count, on a background
+// worker (its own thread, src/workers/quality.worker.js) so the page stays responsive; on the page
+// itself if the browser can't run one.
 
-import { mistakesForHand, qualityCacheVersion, scoreHands } from '../engine/quality.js';
-import { analyseBets } from '../engine/bluffs.js';
-import { createPushFoldChecker, findPushFoldSpot } from '../engine/pushFoldSpots.js';
+import { createQualityScorer, qualityCacheVersion, scoreHands } from '../engine/quality.js';
 import { groupByTournament, groupStartDate, formatDateLabel } from '../engine/grouping.js';
-import { currentRanges, equityTable, rangeStore } from './rangeEquity.js';
+import { equityTable, rangeStore } from './rangeEquity.js';
 import { createResultCache } from './resultCache.js';
 
 // Each hand's mistakes are saved once worked out, so a later visit only works out new hands.
@@ -26,35 +26,75 @@ export function createQualityController(allHands) {
   // a copy, because a listener redraws and registers again while it runs.
   const listeners = new Map();
   const notify = () => [...listeners.values()].forEach(fn => fn());
+  // Scores `hands` on the background worker, calling onBatch with [[id, mistakes], ...] as results
+  // arrive. Rejects if the worker can't start or fails, so the caller can carry on without it.
+  function inWorker(hands, rangeSettings, onBatch) {
+    return new Promise((resolve, reject) => {
+      let worker;
+      try {
+        worker = new Worker(new URL('../workers/quality.worker.js', import.meta.url), { type: 'module' });
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      worker.onmessage = e => {
+        const msg = e.data;
+        if (msg.type === 'batch') onBatch(msg.results);
+        else {
+          worker.terminate();
+          if (msg.type === 'done') resolve();
+          else reject(new Error(msg.message));
+        }
+      };
+      worker.onerror = e => {
+        worker.terminate();
+        reject(e);
+      };
+      worker.postMessage({ records: hands.map(h => ({ id: h.id, raw: h.raw })), rangeSettings });
+    });
+  }
+
+  // The same work on the page, pausing every 20 hands so it can still redraw.
+  async function onPage(hands, rangeSettings, onBatch) {
+    const score = createQualityScorer(await equityTable(), rangeSettings);
+    for (let i = 0; i < hands.length; i += 20) {
+      onBatch(hands.slice(i, i + 20).map(h => [h.id, score(h)]));
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
   async function compute(update, caller = 'quality') {
     listeners.set(caller, update);
     if (working) return;
     working = true;
-    const ranges = await currentRanges();
-    const check = createPushFoldChecker(await equityTable());
-    const version = qualityCacheVersion(rangeStore.load());
+    const rangeSettings = rangeStore.load();
+    const version = qualityCacheVersion(rangeSettings);
     const saved = await cache.load(version);
     const map = new Map();
+    const todo = [];
+    allHands.forEach(h => (saved.has(h.id) ? map.set(h.id, saved.get(h.id)) : todo.push(h)));
+    progress = map.size;
+    notify();
     let pending = [];
-    let worked = 0;
-    for (let i = 0; i < allHands.length; i++) {
-      const h = allHands[i];
-      if (saved.has(h.id)) {
-        map.set(h.id, saved.get(h.id));
-        continue;
-      }
-      const pushFold = findPushFoldSpot(h) ? check(h) : null;
-      const ms = mistakesForHand(h, ranges, { pushFold, bets: analyseBets(h, ranges) });
-      map.set(h.id, ms);
-      pending.push([h.id, ms]);
-      if (++worked % 20 === 0) {
-        progress = i + 1;
-        notify();
-        await new Promise(r => setTimeout(r, 0));
-      }
+    const onBatch = results => {
+      results.forEach(([id, ms]) => map.set(id, ms));
+      progress = map.size;
+      pending.push(...results);
       if (pending.length >= 200) {
         cache.save(version, pending);
         pending = [];
+      }
+      notify();
+    };
+    if (todo.length) {
+      try {
+        await inWorker(todo, rangeSettings, onBatch);
+      } catch {
+        await onPage(
+          todo.filter(h => !map.has(h.id)),
+          rangeSettings,
+          onBatch,
+        );
       }
     }
     await cache.save(version, pending);

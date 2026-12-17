@@ -71,7 +71,8 @@ const history = createHistoryStore();
 const cloud = createCloudSync(history);
 let cloudNote = '';
 const resultsEl = document.getElementById('results');
-const emptyResultsHtml = resultsEl.innerHTML;
+const emptyResultsHtml = document.getElementById('empty-results').innerHTML;
+const loadPanel = document.getElementById('load-panel');
 
 function showParseError(message) {
   resultsEl.innerHTML =
@@ -182,7 +183,15 @@ function setCloudNote(note) {
       cloudNote = ' Couldn’t reach your account; showing this browser’s history.';
     }
   }
-  showHistory();
+  // The page opens on a loading animation (index.html). Wait for it to be drawn before the
+  // hands are read, then show the history, or the empty start page if there isn't one.
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  const shown = await showHistory().catch(() => false);
+  if (!shown) {
+    resultsEl.innerHTML = emptyResultsHtml;
+    setLoadPanelOpen(true);
+  }
+  loadPanel.hidden = false;
 })();
 
 // Save settings (quiz, review queue, targets, ranges) to the account when leaving the page.

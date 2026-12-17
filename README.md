@@ -159,7 +159,8 @@ infrastructure-as-code for hosting.
   days, and compares your key stats on good and poor days, one format at a time.
 - **Large histories:** the hand table shows 200 hands at a time ("Show more" adds the next
   200), and play-quality results are saved in the browser, so only new hands are worked
-  out on later visits.
+  out on later visits. That work runs on a background worker (a separate thread), so the
+  page stays usable while it runs.
 - **Stack-impact chart:** bb or chips won and lost on each hand, in time order.
 - **Hand table**, with these filters:
 

@@ -1373,6 +1373,37 @@
         padding: 6px 8px;
         font-size: 13px;
       }
+      /* Shown while the saved history opens: a spinning poker chip. The spin uses a transform, which
+         the browser animates on its own, so it keeps turning while the hands are being read. */
+      .loading-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding: 48px 20px;
+        color: var(--text-muted);
+      }
+      .loading-chip {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 7px dashed var(--accent-gold);
+        background: radial-gradient(circle, var(--accent-gold-dim) 0 30%, var(--bg-panel) 31% 100%);
+        box-shadow:
+          0 0 0 3px var(--bg-panel),
+          0 0 0 5px var(--accent-gold-dim);
+        animation: chip-spin 1.4s linear infinite;
+      }
+      @keyframes chip-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-chip {
+          animation: none;
+        }
+      }
       .chart-tooltip {
         position: fixed;
         background: var(--bg-panel-2);
@@ -1420,7 +1451,7 @@
       </header>
 
       <div class="layout">
-        <div class="panel load-panel" id="load-panel">
+        <div class="panel load-panel" id="load-panel" hidden>
           <div class="load-summary" id="load-summary" hidden>
             <span class="load-summary-text" id="load-summary-text"></span>
             <div class="load-summary-actions">
@@ -1466,12 +1497,20 @@
 
         <div id="results">
           <div class="panel">
+            <div class="loading-state" role="status">
+              <div class="loading-chip" aria-hidden="true"></div>
+              <div>Opening your saved hands…</div>
+            </div>
+          </div>
+        </div>
+        <template id="empty-results">
+          <div class="panel">
             <div class="empty-state">
               <div class="glyph">♠ ♥ ♦ ♣</div>
               <div>Upload or paste a hand history and click Analyze to see your stats.</div>
             </div>
           </div>
-        </div>
+        </template>
       </div>
     </div>
 
