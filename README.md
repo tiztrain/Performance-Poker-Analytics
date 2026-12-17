@@ -36,10 +36,11 @@ infrastructure-as-code for hosting.
    **Clear saved history** deletes it from this browser. If the site has cloud history
    set up and you're signed in, your hands and settings also sync to your account, so
    they appear on every device you sign in on.
-2. Pick what to look at. Every tournament starts selected; tournaments are listed by
-   format, and you can narrow the selection. With more than 1,000 hands saved you can
-   also limit the stats to your last 1,000 (or 5,000) hands. If the hands span more than one day, you also get date filters and a
-   **Day comparison** view.
+2. Pick what to look at. The page opens with nothing selected: pick a date (or **All
+   dates**), then one or more of that day's tournaments (or **All tournaments**), which
+   are listed by format. If every hand is from one day, that date starts selected. With
+   more than 1,000 hands saved you can also limit the stats to your last 1,000 (or 5,000)
+   hands. If the hands span more than one day, you also get a **Day comparison** view.
 3. Switch every amount between big blinds and chips with the **BB / Chips** toggle in
    the top corner.
 

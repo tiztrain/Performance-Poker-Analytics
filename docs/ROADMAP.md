@@ -351,3 +351,6 @@ Choices made while building without the owner present. Each can be changed; say 
   from 22s to under 0.4s). The total time is the same; moving push/fold and all-in equity into the background worker
   would cut the wait further and is left for later. Push/fold charts are now worked out once for both the Push/fold tab
   and the Review queue.
+- **Opening selection:** the page opens with no dates and no tournaments selected (asked for by the owner), so you pick
+  the day to review first. With a single date in the history it starts selected, since there is nothing to choose. The
+  Day comparison view keeps its own selection, which still starts with everything.
