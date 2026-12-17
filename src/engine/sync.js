@@ -6,8 +6,8 @@
 // - Everything else (targets, ranges, quiz settings): a three-way merge against the snapshot
 //   from the last sync. If only one side changed it since then, that side wins; if both did, this
 //   device's version wins (it's the one in use now).
-// - ICM payouts: the same three-way merge, but per tournament, so payouts entered for different
-//   tournaments on two devices are both kept.
+// - ICM payouts and the day journal: the same three-way merge, but per tournament or per day, so
+//   entries made for different tournaments or days on two devices are both kept.
 
 export const SYNC_KEYS = [
   'handReadingQuiz.v1',
@@ -17,6 +17,7 @@ export const SYNC_KEYS = [
   'statTargets.v1',
   'rangeModel.v1',
   'icmPayouts.v1',
+  'dayJournal.v1',
 ];
 
 export function snapshot(storage) {
@@ -89,7 +90,7 @@ export function mergeSnapshots(local, remote, base = {}) {
     if (l === undefined && r === undefined) return;
     if (k === 'handReadingQuiz.v1') out[k] = mergeQuiz(l, r);
     else if (k === 'reviewQueue.v1') out[k] = mergeReview(l, r);
-    else if (k === 'icmPayouts.v1') out[k] = mergeEntries(l, r, base[k]);
+    else if (k === 'icmPayouts.v1' || k === 'dayJournal.v1') out[k] = mergeEntries(l, r, base[k]);
     else if (l === base[k])
       out[k] = r !== undefined ? r : l; // unchanged here: take theirs
     else out[k] = l !== undefined ? l : r; // changed here (or both): keep ours

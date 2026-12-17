@@ -152,6 +152,11 @@ infrastructure-as-code for hosting.
   equity) verdict next to the chip chart, and what a different choice gave up in prize
   money. The players at your table are treated as the whole field, so it's exact at a
   final table and too cautious earlier.
+- **Day journal:** in the **Day journal** tab (under Results), rate each day for how you
+  played and how your cards ran (Good / Average / Poor) and tick habit tags (tired, took
+  breaks, multiple games at once and so on, or your own). The tab compares your ratings
+  with measured play quality and all-in luck, shows which habits go with your better
+  days, and compares your key stats on good and poor days, one format at a time.
 - **Stack-impact chart:** bb or chips won and lost on each hand, in time order.
 - **Hand table**, with these filters:
 

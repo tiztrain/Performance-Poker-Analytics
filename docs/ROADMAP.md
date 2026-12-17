@@ -220,12 +220,20 @@ left, each with a hover tooltip and a table view:
 - Quiz accuracy: the average score of the last 20 answers after each answer, one quiz mode at a time.
 - Key stats: any target stat per tournament and over the last 5, one format at a time, with the target range shaded.
 
+### 5.17 Day journal
+
+**Done:** a **Day journal** tab under Results (`engine/journal.js`). Rate each day (by tournament start) for how you
+played and how your cards ran (Good / Average / Poor), and tick habit tags: well rested, tired, tilted, took breaks,
+distracted, played late, alcohol, multiple games at once, plus your own. Below, the ratings and tags are compared with
+play quality (bb lost to mistakes per 100 hands), all-in luck, and key stats for one format at a time, split by play
+rating or by a tag (with / without).
+
 ## 6. Build order
 
 Done: login and account creation (PR #3), Copy for Claude (#5), collapsible load panel (#6), hand-reading quiz (#7),
 equity calculator and all-in EV (#9), saved history (#10), push/fold (#11), review queue and drills (#12), targets and
 more flags (#13), AI chat, switched off until set up (#14), range model (#15), bluff analysis (#16), play quality (#17),
-cloud history (#18), redesign (#19), range views (#20), trends (#21), ICM.
+cloud history (#18), redesign (#19), range views (#20), trends (#21), ICM (#22), day journal.
 
 Remaining, in order:
 
@@ -313,3 +321,7 @@ Choices made while building without the owner present. Each can be changed; say 
   shover uses the chip-EV Nash range; callers use an ICM best reply to it (call when it's worth more prize money than
   folding). When Hero folds a shove spot, the big blind is assumed to collect the blinds and antes. Results are
   averaged by equity (no separate tie handling). Payouts sync per tournament between devices.
+- **Day journal (5.17):** groups with fewer than 5 days are marked "few", and the "does your feel match" verdict waits
+  until there are 5 Good and 5 Poor days. Measures are pooled over each group's hands (not averaged per day). Results
+  (bb won) aren't compared, as asked; luck covers only all-ins with every hand shown, so it misses card-dead days.
+  Ratings sync between devices per day.
