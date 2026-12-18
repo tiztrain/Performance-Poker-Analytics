@@ -42,8 +42,9 @@ This project is also a way for the owner to learn software delivery, so teaching
 
 Requires Node 22.13+ or 24, the overlap of what `vitest` 5 and `eslint` 10 support. CI uses 24.
 
-`package.json` overrides `minimatch` to `^11.0.4`, outside the `^10` range ESLint declares, to clear advisory
-GHSA-g3hv-75wg-m249. Remove the override once ESLint depends on a fixed version.
+`package.json` overrides `minimatch` to `^11.0.8`, outside the `^10` range ESLint declares, to clear advisories
+GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75. Remove the override once ESLint
+depends on a fixed version. `vite` is held at `^8.3.7` or later for GHSA-p4f5-76q4-ffq7 (dev server remote code execution).
 
 ```bash
 npm run dev                            # Vite dev server
