@@ -20,6 +20,7 @@ import { anonymizePlayers } from '../engine/handSummary.js';
 import { equityLookup } from '../engine/pushFold.js';
 import { estimatedEquity, setEquityEstimator } from '../engine/actionEstimate.js';
 import { CHEAP_FOLD_MARGIN, isCheapFold, isExpensiveCall, priceCheckedFacing } from '../engine/stats.js';
+import { isBigPotFold } from '../engine/moreFlags.js';
 
 function browserStorage() {
   try {
@@ -72,6 +73,7 @@ export async function warmEstimates(hands, onProgress) {
           if (
             priceCheckedFacing(h, street, index) ||
             isCheapFold(h, street, index) ||
+            isBigPotFold(h, street, index) ||
             (h.heroCards && isExpensiveCall(h, street, index))
           )
             estimatedEquity(h, street, index);

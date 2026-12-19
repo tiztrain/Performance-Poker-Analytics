@@ -63,7 +63,9 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="race">Coin flips / races</button>' +
     '<button class="filter-btn" data-filter="missedvalue">Missed value</button>' +
     '<button class="filter-btn" data-filter="raisefold">Raise-fold</button>' +
-    '<button class="filter-btn" data-filter="committed">Committed folds</button>' +
+    '<button class="filter-btn" data-filter="committed">Close folds, big pots</button>' +
+    '<button class="filter-btn" data-filter="small3b">Small 3-bets</button>' +
+    '<button class="filter-btn" data-filter="spr1">Calls leaving SPR under 1</button>' +
     '<button class="filter-btn" data-filter="sizing">Unusual bet sizes</button>' +
     '<button class="filter-btn" data-filter="checktp">Checked top pair</button>' +
     '<button class="filter-btn" data-filter="protect">Small bets with a pair</button>' +
@@ -102,6 +104,8 @@ export function bindChartAndTable(hands, mountEl) {
   const missedValueMap = new Map(s.raw.missedValue.map(b => [b.handId, b]));
   const raiseFoldMap = new Map(s.raw.raiseFolds.map(b => [b.handId, b]));
   const committedMap = new Map(s.raw.committedFolds.map(b => [b.handId, b]));
+  const small3bMap = new Map((s.raw.smallThreeBets || []).map(b => [b.handId, b]));
+  const spr1Map = new Map((s.raw.lowSprCalls || []).map(b => [b.handId, b]));
   const checkTpMap = new Map((s.raw.checkedTopPairs || []).map(b => [b.handId, b]));
   const protectMap = new Map(s.raw.protection.map(b => [b.handId, b]));
   const downgradeMap = new Map(s.raw.riverDowngrades.map(b => [b.handId, b]));
@@ -139,7 +143,10 @@ export function bindChartAndTable(hands, mountEl) {
     raisefold:
       'You raised, then folded to a re-raise on the same street, after putting in 20% or more of your starting stack. Worth checking whether the first raise or the fold was the mistake.',
     committed:
-      'You folded after already putting in a third or more of your starting stack. With that much in, the pot odds often make calling better than folding.',
+      'Folds facing a bet in a big pot (a third or more of your stack in), where your estimated equity was close to the price or above it. The chips already in don’t count, only the price against your equity: check whether their range had enough draws and bluffs.',
+    small3b:
+      'Re-raises to under 2.5× the open (not all-in). They give the opener a cheap call with almost anything. Under 40bb, shoving all-in is often best.',
+    spr1: 'Flop and turn calls after which less than a pot was left to bet (SPR under 1), so any later bet can’t be folded to. Those spots are an all-in-or-fold decision on the street you called.',
     checktp:
       'Flops where you made the last raise before the flop, then checked top pair with a ten-or-better kicker, or an overpair, on a two-tone or connected board. Checking gives draws a free card and loses a street of value. The SPR (stack-to-pot ratio) is noted when it is under 5.',
     protect:
@@ -365,6 +372,8 @@ export function bindChartAndTable(hands, mountEl) {
       missedvalue: missedValueMap,
       raisefold: raiseFoldMap,
       committed: committedMap,
+      small3b: small3bMap,
+      spr1: spr1Map,
       sizing: sizingMap,
       checktp: checkTpMap,
       protect: protectMap,

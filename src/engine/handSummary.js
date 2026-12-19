@@ -227,6 +227,26 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.committedFolds || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(
+        `Folded on the ${f.street} in a big pot needing ${f.equityNeeded}% equity` +
+          (f.equity ? ` with about ${f.equity}% against the estimated range.` : '.'),
+      ),
+    );
+  (raw.smallThreeBets || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(`3-bet to ${f.toBB}bb, only ${f.ratio}× the ${f.openBB}bb open (${f.stackBB}bb stack).`),
+    );
+  (raw.lowSprCalls || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(
+        `Called on the ${f.street}, leaving an SPR of ${f.spr}` + (f.foldedLater ? ', then folded later.' : '.'),
+      ),
+    );
   (raw.checkedTopPairs || [])
     .filter(f => f.handId === handId)
     .forEach(f =>

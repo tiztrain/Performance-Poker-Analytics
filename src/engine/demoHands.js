@@ -120,7 +120,8 @@ function postflopStrength(cards, board) {
 // sticky: how much they call down with too little; curious (Hero only): the chance of calling a
 // bet with a weak pair or high card "to see it", the kind of call the weak-call flag finds;
 // stubborn (Hero only): the chance of calling a 3-bet with an often-dominated offsuit hand (A9o,
-// KTo and worse), the fold-to-3-bet leak.
+// KTo and worse), the fold-to-3-bet leak; mini3b (Hero only): the chance a 3-bet is only about
+// twice the open, the small 3-bet leak.
 const STYLES = {
   nit: { open: 0.13, limp: 0, threeBet: 0.035, call: 0.06, cbet: 0.55, fold: 0.6, aggr: 0.35, bluff: 0.04, sticky: 0 },
   solid: { open: 0.21, limp: 0, threeBet: 0.07, call: 0.1, cbet: 0.65, fold: 0.48, aggr: 0.5, bluff: 0.1, sticky: 0 },
@@ -160,6 +161,7 @@ const HERO_STYLE = {
   sticky: 0.1,
   curious: 0.5,
   stubborn: 0.5,
+  mini3b: 0.3,
 };
 
 // ---------- Tournaments ----------
@@ -560,7 +562,10 @@ function decidePreflop(p, ctx) {
   }
   if (raises === 1) {
     const bluff = s > 0.3 && s < 0.55 && rand() < st.threeBet * 0.25;
-    if (s < st.threeBet || bluff) return { type: 'raise', to: currentBet * (p.fromButton <= 1 ? 3 : 3.6) };
+    if (s < st.threeBet || bluff) {
+      const mini = st.mini3b && rand() < st.mini3b;
+      return { type: 'raise', to: currentBet * (mini ? 2 : p.fromButton <= 1 ? 3 : 3.6) };
+    }
     const bigBlindBonus = p.fromButton === ctx.seated - 2 ? 0.08 : 0; // closing the action, already half in
     if (s < st.threeBet + st.call + bigBlindBonus + st.sticky * 0.2) return { type: 'call' };
     return { type: 'fold' };

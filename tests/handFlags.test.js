@@ -8,6 +8,7 @@ import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { WET_BOARD } from './fixtures/wetBoardHand.js';
 import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
 import { FLOP_CHECK } from './fixtures/flopCheckHand.js';
+import { SMALL_THREE_BET } from './fixtures/smallThreeBetHand.js';
 import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
@@ -40,6 +41,8 @@ const EXPECTED_ACTION = {
   missedvalue: ['check', 'bet'],
   raisefold: ['fold'],
   committed: ['fold'],
+  small3b: ['raise'],
+  spr1: ['call'],
   sizing: ['bet', 'raise'],
   protect: ['bet', 'raise'],
   checktp: ['check'],
@@ -90,6 +93,45 @@ describe('handFlags', () => {
       const f = handFlags(blank).find(x => x.key === 'protect');
       expect(f).toMatchObject({ street: 'turn', index: 0 });
       expect(f.why).toContain('on a two-tone board');
+    });
+  });
+
+  describe('small 3-bet, a flop call leaving SPR under 1, then a turn fold', () => {
+    const hand = parseAll(SMALL_THREE_BET)[0];
+    afterEach(() => setEquityEstimator(null));
+
+    it('flags the 3-bet, suggesting a shove at 25bb', () => {
+      const f = handFlags(hand).find(x => x.key === 'small3b');
+      expect(f).toMatchObject({ street: 'preflop', label: 'small 3-bet' });
+      expect(hand.streets.preflop[f.index]).toMatchObject({ player: 'Hero', action: 'raise', to: 800 });
+      expect(f.why).toContain('re-raised to 4bb, only 1.6× the 2.5bb open');
+      expect(f.why).toContain('With 25bb, shoving all-in is often best');
+    });
+
+    it('flags the flop call that left less than a pot behind, noting the later fold', () => {
+      const f = handFlags(hand).find(x => x.key === 'spr1');
+      expect(f).toMatchObject({ street: 'flop', index: 2 });
+      expect(f.why).toContain('an SPR of 0.62');
+      expect(f.why).toContain('You called, then folded later');
+    });
+
+    it('flags the turn fold on price against equity, not on chips already in', () => {
+      setEquityEstimator(() => 0.23); // the reviewer's 75% kings mix, close to the 27.7% needed
+      const f = handFlags(hand).find(x => x.key === 'committed');
+      expect(f).toMatchObject({ street: 'turn', label: 'close fold, big pot' });
+      expect(f.why).toContain('calling needed 27.7% equity and you had about 23%');
+      expect(f.why).toContain('enough draws and bluffs');
+      expect(f.why).not.toContain('% of your starting stack');
+    });
+
+    it('leaves a big-pot fold alone when the estimate was well below the price', () => {
+      setEquityEstimator(() => 0.1);
+      expect(handFlags(hand).find(x => x.key === 'committed')).toBeUndefined();
+    });
+
+    it('leaves a 3-bet of about three times the open alone', () => {
+      const normal = parseAll(SMALL_THREE_BET.replace('Hero: raises 300 to 800', 'Hero: raises 1,300 to 1,500'))[0];
+      expect(handFlags(normal).find(x => x.key === 'small3b')).toBeUndefined();
     });
   });
 
