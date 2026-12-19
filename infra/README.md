@@ -32,6 +32,29 @@ or changes the infrastructure itself.
   picks up)
 - Your GitHub username and the name you'll give the repo
 
+### Signing in to AWS before running Terraform
+
+The owner signs in as the IAM user (Identity and Access Management: a login inside the AWS account, safer for everyday
+use than the root email login) with `aws login`, which opens the browser and gives a temporary login. The pinned AWS
+provider (5.x) can't read that kind of login yet, so hand it over in the same PowerShell window before Terraform:
+
+```powershell
+aws login
+aws configure export-credentials --format powershell | Invoke-Expression
+terraform plan
+```
+
+The keys only last a few hours and only in that window; repeat both lines in a new window or when they expire.
+"Error: No valid credential sources found" means this step was missed.
+
+### Two things that have gone wrong before
+
+- **Edit `terraform.tfvars`, never `terraform.tfstate`.** The state file is Terraform's own record of what exists in
+  AWS. A setting typed at the end of it once stopped Terraform from reading it ("Unsupported state file format").
+- **The project lives in OneDrive on the owner's computer.** OneDrive keeps old versions of the state file (handy for
+  recovery), but it locks files while syncing, which makes `git pull` ask about deleting folders. Pause syncing
+  before Git or Terraform work.
+
 ## Usage
 
 ```bash
