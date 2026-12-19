@@ -78,6 +78,23 @@ export function handFlags(hand) {
         '. Worth checking whether a fold was better.',
     ),
   );
+  raw.belowPrice.forEach(f =>
+    add(
+      'belowprice',
+      f,
+      'call below price',
+      'flag',
+      'You called ' +
+        STREET_WORD[f.street] +
+        (f.vsAllIn ? ' against an all-in' : '') +
+        ' needing ' +
+        f.equityNeeded +
+        '% equity, and had about ' +
+        f.equity +
+        '% against their estimated range (an estimate from the range charts, not their actual cards). ' +
+        'Was folding better?',
+    ),
+  );
   raw.weakTopPairs.forEach(f =>
     add(
       'weaktop',

@@ -10,12 +10,13 @@ import {
   roughOuts,
 } from '../src/engine/stats.js';
 import { bestHand } from '../src/engine/cards.js';
-import { setFoldEstimator } from '../src/engine/foldEstimate.js';
+import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { DOMINATED } from './fixtures/dominatedHand.js';
 import { LIMP_RERAISE } from './fixtures/limpReraiseHand.js';
 import { WET_BOARD } from './fixtures/wetBoardHand.js';
+import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
 
 describe('computeStats (SAMPLE fixture)', () => {
   const hands = parseAll(SAMPLE);
@@ -240,7 +241,7 @@ describe('position in the postflop flags', () => {
 describe('cheap folds checked against estimated equity', () => {
   // The reviewed three-way hand with a blank river: folding there needs about 19%.
   const blank = parseAll(DOMINATED.replaceAll('Js', '3h'));
-  afterEach(() => setFoldEstimator(null));
+  afterEach(() => setEquityEstimator(null));
 
   it('leaves out folding the small blind when nobody raised', () => {
     const walk = `CoinPoker Hand #900000000099: NLH (100/200/25) 2026/09/15 21:00:00 AEST
@@ -271,14 +272,46 @@ Total pot 275`;
   });
 
   it('drops a fold whose estimated equity was about what the call needed', () => {
-    setFoldEstimator(() => 0.21); // needed 19.2%: within 5 points, a close decision
+    setEquityEstimator(() => 0.21); // needed 19.2%: within 5 points, a close decision
     expect(computeStats(blank).raw.cheapFolds).toHaveLength(0);
   });
 
   it('keeps a fold that gave up clearly more equity, and says how much', () => {
-    setFoldEstimator(() => 0.31);
+    setEquityEstimator(() => 0.31);
     const [f] = computeStats(blank).raw.cheapFolds;
     expect(f).toMatchObject({ street: 'river', equityNeeded: '19.2', equity: '31' });
+  });
+});
+
+describe('calls below price', () => {
+  // Hero calls a river all-in of 3,100 into 5,000 with two pair on a paired board: needs 38.3%.
+  const shove = parseAll(RIVER_SHOVE);
+  afterEach(() => setEquityEstimator(null));
+
+  it('does nothing until the range estimator is installed', () => {
+    expect(computeStats(shove).raw.belowPrice).toEqual([]);
+  });
+
+  it('flags a call whose estimated equity was below what it needed, whatever the hand', () => {
+    setEquityEstimator(() => 0.26);
+    expect(computeStats(shove).raw.belowPrice).toEqual([
+      expect.objectContaining({ street: 'river', index: 1, equityNeeded: '38.3', equity: '26', vsAllIn: true }),
+    ]);
+  });
+
+  it('leaves a call that had the equity it needed', () => {
+    setEquityEstimator(() => 0.45);
+    expect(computeStats(shove).raw.belowPrice).toEqual([]);
+  });
+
+  it('checks preflop calls only against an all-in', () => {
+    const asked = [];
+    setEquityEstimator((h, street, index) => {
+      asked.push(street + ':' + index);
+      return 0;
+    });
+    computeStats(parseAll(DOMINATED));
+    expect(asked.filter(k => k.startsWith('preflop'))).toEqual([]);
   });
 });
 

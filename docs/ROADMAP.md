@@ -416,3 +416,19 @@ Choices made while building without the owner present. Each can be changed; say 
     the river, the river put an overcard on the board or completed a flush or straight draw, and Hero bet.
   - _Thin value._ A river bet with one pair after one opponent called both the flop and the turn of a wet flop, unless
     the downgrade flag already covers it. It is rare in the demo (none), so it's tested on a made-up hand.
+- **Calls below price (from a reviewed river call of an all-in, hand #307606100012):**
+  - _Call below price flag._ Any Hero call where the estimated equity against everyone still in was below the equity
+    the call needed is flagged, whatever the hand: two pair and sets included. After the flop every call facing a bet
+    is checked; before the flop only calls of an all-in, because other preflop calls also buy position and later
+    streets, which raw equity doesn't count. It can fire on the same call as the weak-call or weak top pair flags.
+  - _All-ins narrow ranges._ A bet or raise that puts the player all-in now keeps all their strong hands, 40% of top
+    pairs, 35% of draws, 15% of air and 10% of weaker pairs (a plain bet keeps more). These weights are judgment, not
+    data; they are in `ACTION_WEIGHTS.shove` in `engine/rangeModel.js`.
+  - _Paired boards._ Two pair counts as a strong hand only when both pairs use Hero's (or the opponent's) own cards.
+    Kings and the board's eights is treated as top pair. This changes how ranges are narrowed and the hand-reading
+    quiz's answers.
+  - _Fewer deals for the hand detail._ The equity shown next to calls now uses 1,000 random deals (it used 3,000), so
+    it matches the number the flag uses exactly. It can move a couple of points from before.
+  - _No page freeze._ The estimates for every checked call and fold are worked out a slice at a time before the stats
+    are drawn (about 0.8 seconds for 2,600 hands, with the page still responsive), instead of in one block.
+  - _Play-quality scores_ are recalculated (version 5), since the range model changed.

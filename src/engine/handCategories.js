@@ -97,8 +97,12 @@ export function postflopCategory(holeCards, boardCards) {
   // Strong: two pair or better that villain's cards actually improve on, compared with
   // what the board shows by itself (with 3 or 4 board cards, a 5-card hand needs both
   // hole cards, so any 2+ category beyond the board's own counts).
+  // Two pair counts only when both pairs use the player's own cards: on a paired board, any pair
+  // plus the board's pair is "two pair", but it plays like one pair, so it falls through below.
   const made = bestHand(holeCards, boardCards);
-  if (made && made.category >= 2 && made.category > boardOnlyCategory(board)) return 'strong';
+  const twoPairOnBoardPair =
+    made && made.category === 2 && made.tiebreak.slice(0, 2).filter(r => hole.some(c => c.rank === r)).length < 2;
+  if (made && made.category >= 2 && made.category > boardOnlyCategory(board) && !twoPairOnBoardPair) return 'strong';
 
   const boardRanks = new Set(board.map(c => c.rank));
   const [a, b] = hole;

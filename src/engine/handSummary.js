@@ -242,6 +242,14 @@ export function flagReasonsForHand(raw, handId) {
   (raw.smallIsoRaises || [])
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Raised only ${f.sizeBB}bb over limpers (about ${f.targetBB}bb or more is usual).`));
+  (raw.belowPrice || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(
+        `Called on the ${f.street}${f.vsAllIn ? ' against an all-in' : ''} needing ${f.equityNeeded}% equity ` +
+          `with about ${f.equity}% against the estimated range.`,
+      ),
+    );
   (raw.weakTopPairs || [])
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with top pair and a weak kicker.`));
