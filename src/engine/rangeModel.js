@@ -156,6 +156,8 @@ export const ACTION_WEIGHTS = {
   raise: { strong: 1, topPair: 0.5, weakPair: 0.1, draw: 0.5, nothing: 0.2 },
   call: { strong: 0.6, topPair: 1, weakPair: 0.8, draw: 1, nothing: 0.15 },
   check: { strong: 0.5, topPair: 0.8, weakPair: 1, draw: 0.9, nothing: 1 },
+  // An all-in bet or raise after the flop: mostly strong hands, some draws and a few bluffs.
+  shove: { strong: 1, topPair: 0.4, weakPair: 0.1, draw: 0.35, nothing: 0.15 },
 };
 
 // A bet or raise into two or more opponents is stronger than one into a single player (someone is
@@ -175,6 +177,7 @@ function othersInHand(hand, player, street, index) {
 }
 
 function actionKind(a) {
+  if (a.allin && (a.action === 'raise' || a.action === 'bet')) return 'shove';
   if (a.action === 'raise') return 'raise';
   if (a.action === 'bet') return a.potBefore > 0 && a.amount / a.potBefore >= 0.6 ? 'bigBet' : 'smallBet';
   if (a.action === 'call') return 'call';

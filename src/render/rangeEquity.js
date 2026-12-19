@@ -14,12 +14,12 @@ import {
   villainCombos,
 } from '../engine/rangeModel.js';
 import { cellName } from '../engine/rangeGrid.js';
-import { loadingHtml } from './loading.js';
+import { loadingHtml, sliced } from './loading.js';
 import { computeHandPositions } from '../engine/positions.js';
 import { anonymizePlayers } from '../engine/handSummary.js';
 import { equityLookup } from '../engine/pushFold.js';
-import { setFoldEstimator } from '../engine/foldEstimate.js';
-import { CHEAP_FOLD_MARGIN } from '../engine/stats.js';
+import { estimatedEquity, setEquityEstimator } from '../engine/actionEstimate.js';
+import { CHEAP_FOLD_MARGIN, isCheapFold, priceCheckedFacing } from '../engine/stats.js';
 
 function browserStorage() {
   try {
@@ -32,6 +32,7 @@ function browserStorage() {
 export const rangeStore = createRangeStore(browserStorage());
 let eqPromise = null;
 let rangesCache = null;
+let installed = false;
 
 export async function equityTable() {
   if (!eqPromise) eqPromise = import('../engine/preflopEquity.json').then(m => equityLookup(m.default));
@@ -43,24 +44,43 @@ export async function currentRanges() {
   return rangesCache;
 }
 
-// Lets the cheap-fold flag check Hero's estimated equity at each fold (engine/foldEstimate.js),
-// with the same estimate the hand detail shows. Resolves once the ranges have loaded.
-// Fewer random deals than for calls (3,000): every candidate fold is checked when the hand list is
-// drawn, and 1,000 keeps that quick while staying within a couple of points.
-const FOLD_SAMPLES = 1000;
+// Lets the cheap-fold and call-below-price flags check Hero's estimated equity at each call and
+// fold (engine/actionEstimate.js), with exactly the estimate the hand detail shows (same deals, same
+// seed). 1,000 random deals per action keeps checking every call quick, within a couple of points.
+// Resolves once the ranges have loaded.
+const ESTIMATE_SAMPLES = 1000;
 
-export async function installFoldEstimator() {
+export async function installEquityEstimator() {
   const ranges = await currentRanges();
-  setFoldEstimator(
+  setEquityEstimator(
     (hand, street, index) =>
-      equityAt(hand, ranges, street, index, { samples: FOLD_SAMPLES, seed: index + 7 * street.length }).equity,
+      equityAt(hand, ranges, street, index, { samples: ESTIMATE_SAMPLES, seed: index + 7 * street.length }).equity,
+  );
+  installed = true;
+}
+
+// Works out the estimate for every call and fold the call-below-price and cheap-fold flags check, a slice at a time (see
+// loading.js), so the stats drawn next find them already remembered instead of freezing the page for
+// a second or more working them all out at once. Does nothing until the estimator is installed.
+export async function warmEstimates(hands, onProgress) {
+  if (!installed) return;
+  await sliced(
+    hands,
+    h => {
+      ['preflop', 'flop', 'turn', 'river'].forEach(street =>
+        h.streets[street].forEach((a, index) => {
+          if (priceCheckedFacing(h, street, index) || isCheapFold(h, street, index)) estimatedEquity(h, street, index);
+        }),
+      );
+    },
+    onProgress,
   );
 }
 
 // Call after the player edits a range, so the next estimate uses it.
 export function invalidateRanges() {
   rangesCache = null;
-  installFoldEstimator();
+  installEquityEstimator();
 }
 
 // Fills the .range-eq placeholders in an opened hand's detail.
@@ -70,7 +90,10 @@ export async function fillRangeEquity(detailEl, hand) {
   detailEl.dataset.rangeEqDone = '1';
   slots.forEach(s => (s.textContent = '· estimating…'));
   const ranges = await currentRanges();
-  const results = [...callEquities(hand, ranges), ...foldEquities(hand, ranges, { samples: FOLD_SAMPLES })];
+  const results = [
+    ...callEquities(hand, ranges, { samples: ESTIMATE_SAMPLES }),
+    ...foldEquities(hand, ranges, { samples: ESTIMATE_SAMPLES }),
+  ];
   slots.forEach(slot => {
     const r = results.find(x => x.street === slot.dataset.street && x.index === Number(slot.dataset.index));
     if (!r || r.equity === null) {

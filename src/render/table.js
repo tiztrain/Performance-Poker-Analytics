@@ -53,6 +53,7 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="showdown">Went to showdown</button>' +
     '<button class="filter-btn" data-filter="flagged">Flagged calls</button>' +
     '<button class="filter-btn" data-filter="weak">Possibly should\'ve folded</button>' +
+    '<button class="filter-btn" data-filter="belowprice">Calls below price</button>' +
     '<button class="filter-btn" data-filter="weaktop">Weak top pair</button>' +
     '<button class="filter-btn" data-filter="cheapfold">Flagged folds</button>' +
     '<button class="filter-btn" data-filter="missed3b">Missed 3-bet spots</button>' +
@@ -92,6 +93,7 @@ export function bindChartAndTable(hands, mountEl) {
   const sbFlatMap = new Map(s.raw.sbFlats.map(b => [b.handId, b]));
   const dom3bMap = new Map(s.raw.calledThreeBets.map(b => [b.handId, b]));
   const isoMap = new Map(s.raw.smallIsoRaises.map(b => [b.handId, b]));
+  const belowPriceMap = new Map(s.raw.belowPrice.map(b => [b.handId, b]));
   const weakTopMap = new Map(s.raw.weakTopPairs.map(b => [b.handId, b]));
   const cheapFoldMap = new Map(s.raw.cheapFolds.map(b => [b.handId, b]));
   const missed3bMap = new Map(s.raw.threeBetOppsMissed.map(b => [b.handId, b]));
@@ -120,6 +122,8 @@ export function bindChartAndTable(hands, mountEl) {
       'Re-raises you called with an offsuit hand a re-raising range often dominates (A9o, KTo, QTo and worse), noting when you were under 50bb, a player behind could still squeeze, or you were out of position. These usually belong in the folding part of your fold-to-3-bet range.',
     isosize:
       'Raises over limpers smaller than 3bb, plus 1bb for each extra limper and 1bb more if you will be out of position after the flop. A bigger raise wins the pot more often straight away and keeps it heads-up.',
+    belowprice:
+      'Calls where your estimated equity against everyone still in was less than the call needed, whatever your hand. The estimate uses the range charts, narrowed by how each player acted (an all-in narrows most), so it is a guide, not their actual cards. Preflop calls are only checked against an all-in. Shows once the range charts have loaded.',
     weaktop:
       'Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three or more of a suit you don’t hold, or out of position. Players betting there often have a better kicker, a flush or more.',
     cheapfold:
@@ -347,6 +351,7 @@ export function bindChartAndTable(hands, mountEl) {
       flagged: flaggedMap,
       weak: weakMap,
       weaktop: weakTopMap,
+      belowprice: belowPriceMap,
       dom3b: dom3bMap,
       sbflat: sbFlatMap,
       isosize: isoMap,

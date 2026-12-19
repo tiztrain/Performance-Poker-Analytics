@@ -21,6 +21,7 @@ import { parseAll, parseHand } from '../src/engine/parser.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { DOMINATED } from './fixtures/dominatedHand.js';
+import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
 
 const eq = equityLookup(table);
 const ranges = buildRanges(eq);
@@ -193,6 +194,22 @@ describe('bets into several players', () => {
     const turn = r.find(x => x.street === 'turn');
     expect(flop.equity).toBeLessThan(flop.need); // ~19% against 20% needed
     expect(turn.equity).toBeLessThan(turn.need); // ~19% against 25% needed
+  });
+});
+
+describe('river all-ins', () => {
+  // Two pair on a paired board (kings and the board's eights) calling a river all-in, needing 38%.
+  const riverCall = text => callEquities(parseHand(text), ranges, { samples: 1000 }).find(x => x.street === 'river');
+
+  it('narrow towards strong hands, so two pair on a paired board falls below the price', () => {
+    const r = riverCall(RIVER_SHOVE);
+    expect(r.equity).toBeLessThan(r.need);
+  });
+
+  it('narrow more than a plain bet of the same size', () => {
+    const shove = riverCall(RIVER_SHOVE);
+    const bet = riverCall(RIVER_SHOVE.replace('d1d00002: ALLIN 3,100', 'd1d00002: bets 3,100'));
+    expect(shove.equity).toBeLessThan(bet.equity - 0.03);
   });
 });
 

@@ -50,8 +50,11 @@ describe('postflopCategory', () => {
     ['Kh 7c', 'Kc 7d 2h', 'strong', 'two pair with both hole cards'],
     ['9s 8s', 'Ts Js 2d Qh', 'strong', 'made straight'],
     ['Kd 9c', 'Kc Kh 5s', 'strong', 'trips with a board pair'],
+    ['8h 5h', 'Kd 8c 5d 8s', 'strong', 'full house'],
     // pairs
     ['Ah Kc', 'Kd 7s 2c', 'topPair', 'top pair'],
+    ['Kh 5h', 'Kd 8c 5d 8s', 'topPair', 'two pair using the board pair is top pair'],
+    ['7h 5h', 'Kd 8c 5d 8s', 'weakPair', 'two pair using the board pair is a weak pair'],
     ['Qs Qh', 'Jd 7s 2c', 'topPair', 'overpair'],
     ['As 7h', 'Kd 7s 2c', 'weakPair', 'middle pair'],
     ['5s 5h', 'Kd 7s 2c', 'weakPair', 'pocket pair below the top card'],

@@ -9,7 +9,7 @@ import { renderAccount } from './render/account.js';
 import { createCloudSync } from './render/cloudSync.js';
 import { createResultCache } from './render/resultCache.js';
 import { afterPaint, loadingHtml } from './render/loading.js';
-import { installFoldEstimator } from './render/rangeEquity.js';
+import { installEquityEstimator, warmEstimates } from './render/rangeEquity.js';
 
 // Shows the spinning chip in the results area and waits for it to be drawn, before slow work.
 async function showWorking(message) {
@@ -28,9 +28,21 @@ async function initAccount() {
 }
 const accountReady = initAccount();
 
-// Once the range charts have loaded, the cheap-fold flag also checks Hero's estimated equity at
-// each fold, so redraw whatever is on screen with that check in place.
-installFoldEstimator().then(() => currentRerender && currentRerender());
+// Once the range charts have loaded, the cheap-fold and call-below-price flags also check Hero's
+// estimated equity at each fold and call, so redraw whatever is on screen with that check in place.
+// The hands on screen, so the estimates can be worked out for them once the charts arrive.
+let shownHands = null;
+installEquityEstimator()
+  .then(() => shownHands && warmEstimates(shownHands))
+  .then(() => currentRerender && currentRerender());
+
+// Draws the results for these hands, first working out the call estimates a slice at a time
+// behind the spinning chip (render/rangeEquity.js warmEstimates), so drawing the stats doesn't freeze.
+async function showResults(hands) {
+  shownHands = hands;
+  await warmEstimates(hands);
+  renderResults(hands);
+}
 
 // ---------- Demo data ----------
 // "Try it with demo data" (in the load panel and the empty results) shows a made-up history from
@@ -48,7 +60,7 @@ document.addEventListener('click', async e => {
     const now = new Date();
     const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
     const hands = parseAll(demoHistoryText({ endDate: today }));
-    renderResults(hands);
+    await showResults(hands);
     const tournaments = groupByTournament(hands).length;
     collapseLoadPanel(
       `Demo: ${hands.length} made-up hands from ${tournaments} tournaments (not saved). ` +
@@ -150,7 +162,7 @@ document.getElementById('analyze-btn').addEventListener('click', async () => {
 async function showHistory(prefix = '') {
   const hands = handsFromRecords(await history.all());
   if (!hands.length) return false;
-  renderResults(hands);
+  await showResults(hands);
   const tournaments = groupByTournament(hands).length;
   const where = (await history.persistent()) ? 'saved in this browser' : 'kept for this visit only';
   collapseLoadPanel(

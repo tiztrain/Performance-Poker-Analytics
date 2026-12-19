@@ -81,6 +81,17 @@ export function reasonsForHand(hand, raw, extras = {}) {
         weight: 0.2,
       }),
     );
+  (raw.belowPrice || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'belowPrice',
+        street: f.street,
+        label: `Called the ${f.street} needing ${f.equityNeeded}% with about ${f.equity}% estimated`,
+        stake: f.callAmount / bb,
+        weight: 1,
+      }),
+    );
   (raw.weakTopPairs || [])
     .filter(f => f.handId === hand.id)
     .forEach(f =>
@@ -246,6 +257,7 @@ export function drillDecision(hand, reasons) {
   const order = [
     'pushFold',
     'bigCall',
+    'belowPrice',
     'weakContinue',
     'weakTopPair',
     'calledThreeBet',
@@ -267,7 +279,7 @@ export function drillDecision(hand, reasons) {
   if (!reason) return null;
   const street = reason.street;
   let action;
-  if (['bigCall', 'weakContinue', 'weakTopPair', 'calledThreeBet', 'sbFlat'].includes(reason.type))
+  if (['bigCall', 'belowPrice', 'weakContinue', 'weakTopPair', 'calledThreeBet', 'sbFlat'].includes(reason.type))
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { handFlags } from '../src/engine/handFlags.js';
 import { demoHistoryText } from '../src/engine/demoHands.js';
 import { parseAll } from '../src/engine/parser.js';
@@ -6,6 +6,8 @@ import { computeStats } from '../src/engine/stats.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { WET_BOARD } from './fixtures/wetBoardHand.js';
+import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
+import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
 const SMALL_BET = parseAll(
@@ -27,6 +29,7 @@ const EXPECTED_ACTION = {
   flagged: ['call'],
   weak: ['call'],
   weaktop: ['call'],
+  belowprice: ['call'],
   dom3b: ['call'],
   sbflat: ['call'],
   isosize: ['raise'],
@@ -43,11 +46,24 @@ const EXPECTED_ACTION = {
 };
 
 describe('handFlags', () => {
+  // Call below price needs the range estimator, which these tests don't install: it is tested below.
   it('finds every kind of flag in the demo hands (sizing and thin value in hands made for them)', () => {
     const kinds = new Set(all.map(([, f]) => f.key));
     Object.keys(EXPECTED_ACTION)
-      .filter(k => k !== 'sizing' && k !== 'thinvalue')
+      .filter(k => !['sizing', 'thinvalue', 'belowprice'].includes(k))
       .forEach(k => expect(kinds, k).toContain(k));
+  });
+
+  describe('call below price', () => {
+    afterEach(() => setEquityEstimator(null));
+    it('points at the river call, with the estimate and the need', () => {
+      setEquityEstimator(() => 0.26);
+      const hand = parseAll(RIVER_SHOVE)[0];
+      const f = handFlags(hand).find(x => x.key === 'belowprice');
+      expect(f).toMatchObject({ street: 'river', index: 1, label: 'call below price', tone: 'flag' });
+      expect(f.why).toContain('against an all-in needing 38.3% equity, and had about 26%');
+      expect(hand.streets.river[1]).toMatchObject({ player: 'Hero', action: 'call' });
+    });
   });
 
   it('points a weak-call flag at the turn call', () => {

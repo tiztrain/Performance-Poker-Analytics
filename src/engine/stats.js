@@ -6,7 +6,7 @@ import { hasFlushDraw, hasOpenEndedStraightDraw, riverCompletedDraws } from './h
 
 export { riverCompletedDraws };
 import { computeHandPositions, hasPositionOn } from './positions.js';
-import { foldEquity } from './foldEstimate.js';
+import { estimatedEquity } from './actionEstimate.js';
 
 // Hands worth flagging when Hero only called an open: strong value 3-bets (99+, AK, AQ, AJs, ATs,
 // KQs, KJs) and the usual 3-bet bluffs (A5s-A2s: they block aces and make wheels; K9s, KTs).
@@ -201,6 +201,31 @@ function preflopPositionFlags(h, s) {
   });
 }
 
+// The bet or raise a Hero call at (street, index) answered, when that call gets the call-below-price
+// check: Hero's cards are known, and it is after the flop or the call of an all-in. Otherwise null.
+export function priceCheckedFacing(h, street, index) {
+  if (!h.heroCards) return null;
+  const a = h.streets[street][index];
+  if (!a || a.player !== 'Hero' || a.action !== 'call') return null;
+  const facing = [...h.streets[street].slice(0, index)]
+    .reverse()
+    .find(x => x.player !== 'Hero' && (x.action === 'bet' || x.action === 'raise'));
+  if (!facing || (street === 'preflop' && !facing.allin)) return null;
+  return facing;
+}
+
+// A Hero fold at (street, index) that needed under 20% equity to call, before the estimate is
+// checked. Left out: river folds once a flush or straight draw Hero doesn't hold came in, and
+// before the flop, folds that faced no raise (folding the small blind when nobody raised, where
+// completing looks cheap, isn't folding to a bet).
+export function isCheapFold(h, street, index) {
+  const a = h.streets[street][index];
+  if (!a || a.player !== 'Hero' || a.action !== 'fold' || !(a.toCall > 0)) return false;
+  if (a.toCall / (a.potBefore + a.toCall) >= 0.2) return false;
+  if (street === 'river' && h.heroCards && riverCompletedDraws(h.heroCards, riverBoard(h))) return false;
+  return street !== 'preflop' || h.streets.preflop.slice(0, index).some(x => x.action === 'raise');
+}
+
 export function computeStats(hands) {
   const s = {
     hands: hands.length,
@@ -226,6 +251,7 @@ export function computeStats(hands) {
     threeBetOppsMissed: [],
     weakContinues: [],
     weakTopPairs: [],
+    belowPrice: [],
     calledThreeBets: [],
     sbFlats: [],
     smallIsoRaises: [],
@@ -339,6 +365,27 @@ export function computeStats(hands) {
               equityNeeded: (equityNeeded * 100).toFixed(1),
             });
 
+          // Call below price: the estimated equity against everyone still in (the range model, once
+          // loaded) was less than the call needed, whatever the hand. After the flop every call is
+          // checked; before it only calls of an all-in, since other preflop calls also buy position
+          // and later streets that raw equity doesn't count.
+          const facing = priceCheckedFacing(h, street, index);
+          if (facing) {
+            const had = estimatedEquity(h, street, index);
+            if (typeof had === 'number' && had < equityNeeded) {
+              s.belowPrice.push({
+                handId: h.id,
+                street,
+                index,
+                equityNeeded: (equityNeeded * 100).toFixed(1),
+                equity: (had * 100).toFixed(0),
+                vsAllIn: !!facing.allin,
+                callAmount: a.amount,
+                potBefore: a.potBefore,
+              });
+            }
+          }
+
           // Heuristic-only "possibly should have folded" flag: hero's OWN hand strength
           // relative to the board, at the moment of this call. No range/solver knowledge involved -
           // this says nothing about villain's actual hand. A single pair only counts as "weak"
@@ -400,15 +447,11 @@ export function computeStats(hands) {
           }
         }
         if (a.player === 'Hero' && a.action === 'fold' && a.toCall > 0) {
-          const potAfterCall = a.potBefore + a.toCall;
-          const equityNeeded = a.toCall / potAfterCall;
-          const drawsIn = street === 'river' && h.heroCards && riverCompletedDraws(h.heroCards, riverBoard(h));
-          // Before the flop, only a fold to a raise counts: folding the small blind when nobody has
-          // raised (completing the blind looks cheap) isn't folding to a bet.
-          const facedRaise = street !== 'preflop' || h.streets.preflop.slice(0, index).some(x => x.action === 'raise');
-          const had = equityNeeded < 0.2 && !drawsIn && facedRaise ? foldEquity(h, street, index) : undefined;
+          const equityNeeded = a.toCall / (a.potBefore + a.toCall);
+          const cheap = isCheapFold(h, street, index);
+          const had = cheap ? estimatedEquity(h, street, index) : undefined;
           const closeCall = typeof had === 'number' && had < equityNeeded + CHEAP_FOLD_MARGIN;
-          if (equityNeeded < 0.2 && !drawsIn && facedRaise && !closeCall)
+          if (cheap && !closeCall)
             s.cheapFolds.push({
               equity: typeof had === 'number' ? (had * 100).toFixed(0) : null,
               handId: h.id,

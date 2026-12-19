@@ -135,7 +135,9 @@ infrastructure-as-code for hosting.
   green unless it beat the price by 5 points or more. In a pot with more than one opponent
   left, it's your share against all of them ("vs 2 opponents' estimated ranges"), since
   one range would overstate your chances. A bet or raise into two or more players
-  counts as stronger than one into a single player. The range comes from editable preflop
+  counts as stronger than one into a single player, and an all-in counts as stronger still.
+  Two pair that uses a pair on the board (kings and the board's eights) counts as one
+  pair, since many hands that bet beat it. The range comes from editable preflop
   charts (the **Ranges** tab), narrowed by what the player did after the flop. It's an
   estimate, not a solver.
 - **Table positions (Settings > Ranges):** a picture of the table for 2 to 10 players
@@ -191,6 +193,7 @@ infrastructure-as-code for hosting.
   | Went to showdown          | Hands that reached a real showdown                                                                                                                                                                               |
   | Flagged calls             | Calls where the pot odds required more than 40% equity                                                                                                                                                           |
   | Possibly should've folded | Calls with no pair, or a pair below the board's second-highest card, unless rough outs (plus a margin) cover the price (a smaller margin out of position) or the call closes the action at 20% or less           |
+  | Calls below price         | Calls where your estimated equity against everyone still in was less than the call needed, whatever your hand (preflop, only calls of an all-in). Shows once the range charts load                               |
   | Weak top pair             | Calls with top pair and a kicker below a ten, against two or more opponents, on a board with three of a suit you don't hold, or out of position                                                                  |
   | Flagged folds             | Folds where you needed under 20% equity to continue, unless your estimated equity against their range was within 5 points of that (a close fold), or the river completed a flush or straight draw you don't have |
   | Missed 3-bet spots        | Hands worth 3-betting (99+, AK, AQ, AJs, ATs, KQs, KJs, A5s-A2s, KTs, K9s) where you only called an open                                                                                                         |
