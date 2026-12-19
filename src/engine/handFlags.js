@@ -58,7 +58,12 @@ export function handFlags(hand) {
         STREET_WORD[f.street] +
         ' at a price that needed ' +
         f.equityNeeded +
-        '% equity to break even. Did your hand have that much against what they were likely to hold?',
+        '% equity to break even' +
+        (f.equity !== null && f.equity !== undefined
+          ? ', and had about ' +
+            f.equity +
+            '% against their estimated range: close to the price, or below it. Was the call worth it?'
+          : '. Did your hand have that much against what they were likely to hold?'),
     ),
   );
   raw.weakContinues.forEach(f =>

@@ -249,6 +249,32 @@ describe('position in the postflop flags', () => {
   });
 });
 
+describe('expensive calls checked against estimated equity', () => {
+  // The river all-in made bigger: 4,100 into 6,000 needs 40.6%.
+  const big = parseAll(
+    RIVER_SHOVE.replace('d1d00002 (4,000', 'd1d00002 (5,000')
+      .replace('ALLIN 3,100', 'ALLIN 4,100')
+      .replace('calls 3,100', 'calls 4,100'),
+  );
+  afterEach(() => setEquityEstimator(null));
+
+  it('flags on price alone when no estimate is available', () => {
+    expect(computeStats(big).raw.bigCalls).toEqual([
+      expect.objectContaining({ street: 'river', equityNeeded: '40.6', equity: null }),
+    ]);
+  });
+
+  it('drops a call whose estimated equity clearly beat the price', () => {
+    setEquityEstimator(() => 0.54);
+    expect(computeStats(big).raw.bigCalls).toEqual([]);
+  });
+
+  it('keeps a close call, with its estimate', () => {
+    setEquityEstimator(() => 0.43);
+    expect(computeStats(big).raw.bigCalls).toEqual([expect.objectContaining({ equity: '43' })]);
+  });
+});
+
 describe('cheap folds checked against estimated equity', () => {
   // The reviewed three-way hand with a blank river: folding there needs about 19%.
   const blank = parseAll(DOMINATED.replaceAll('Js', '3h'));

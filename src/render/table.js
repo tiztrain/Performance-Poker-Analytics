@@ -116,7 +116,7 @@ export function bindChartAndTable(hands, mountEl) {
 
   const filterDescriptions = {
     flagged:
-      'Calls where the pot odds required more than 40% equity to break even — not a verdict, just worth checking whether the hand actually had that much equity against what was likely out there.',
+      'Calls where the pot odds required more than 40% equity to break even — not a verdict, just worth checking whether the hand actually had that much equity against what was likely out there. Once the range charts have loaded, calls whose estimated equity beat the price by 5 points or more are left out.',
     weak: "Calls where your own hand was no pair at all, or a pair below the board's second-highest card (so worse than pairing the top two board ranks) — heuristic only, this doesn’t know villain’s actual range.",
     sbflat:
       'Opens you called from the small blind. You’re out of position for the whole hand and the big blind can still re-raise behind you, so re-raising or folding is usually better than calling.',

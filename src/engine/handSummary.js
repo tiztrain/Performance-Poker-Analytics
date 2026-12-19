@@ -218,7 +218,12 @@ export function flagReasonsForHand(raw, handId) {
   const reasons = [];
   raw.bigCalls
     .filter(f => f.handId === handId)
-    .forEach(f => reasons.push(`Expensive call on the ${f.street}: needed ${f.equityNeeded}% equity to break even.`));
+    .forEach(f =>
+      reasons.push(
+        `Expensive call on the ${f.street}: needed ${f.equityNeeded}% equity to break even` +
+          (f.equity ? ` (estimated equity about ${f.equity}%).` : '.'),
+      ),
+    );
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
