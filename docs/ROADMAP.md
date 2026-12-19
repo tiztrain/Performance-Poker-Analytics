@@ -442,3 +442,10 @@ Choices made while building without the owner present. Each can be changed; say 
     size there.
   - _Board words._ A board with three or more of a suit is now described as "three of a suit", not "two-tone". The
     board check always used the turn card; it only lacked a word for a flush already being possible.
+- **Expensive calls checked against estimated equity (from a reviewed AKs call of a button shove, #307623700138):**
+  - A call needing over 40% is now flagged only if Hero's estimated equity against the ranges still in was less than
+    the price plus 5 points (the same margin as the cheap-fold flag). AKs at about 54% against 40% needed is no longer
+    flagged. Until the range charts load, the price alone decides, as before.
+  - Calls between the price and the price plus 5 points stay flagged as close decisions. Calls below the price get both
+    this flag and "call below price".
+  - Preflop expensive calls that aren't against an all-in are also estimated, against the raiser's chart range.

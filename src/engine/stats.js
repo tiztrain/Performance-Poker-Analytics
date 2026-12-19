@@ -95,6 +95,16 @@ export function isoRaiseTarget(limpers, oop) {
 // A cheap fold is flagged only when Hero's estimated equity beat the price by at least this much.
 // A fold with about the equity the call needed is a close decision, not a mistake.
 export const CHEAP_FOLD_MARGIN = 0.05;
+// An expensive call (one needing over 40% equity) is flagged unless Hero's estimated equity beat the
+// price by at least this much: a call that clearly had the equity it needed isn't worth reviewing.
+export const EXPENSIVE_CALL_MARGIN = 0.05;
+const EXPENSIVE_CALL_NEED = 0.4;
+
+// A Hero call at (street, index) that needed over 40% equity, before the estimate is checked.
+export function isExpensiveCall(h, street, index) {
+  const a = h.streets[street][index];
+  return !!a && a.player === 'Hero' && a.action === 'call' && a.amount / (a.potBefore + a.amount) > EXPENSIVE_CALL_NEED;
+}
 
 // Calling a 3-bet with less than this many big blinds leaves too little behind to play the hand.
 export const SHORT_3BET_CALL_BB = 50;
@@ -355,15 +365,22 @@ export function computeStats(hands) {
         if (a.player === 'Hero' && a.action === 'call') {
           const potAfterCall = a.potBefore + a.amount;
           const equityNeeded = a.amount / potAfterCall;
-          if (equityNeeded > 0.4)
-            s.bigCalls.push({
-              handId: h.id,
-              street,
-              index,
-              callAmount: a.amount,
-              potBefore: a.potBefore,
-              equityNeeded: (equityNeeded * 100).toFixed(1),
-            });
+          // Expensive call: needed over 40%, unless the estimated equity (once the range charts have
+          // loaded) beat that by 5 points or more. Without an estimate, the price alone decides.
+          if (isExpensiveCall(h, street, index)) {
+            const had = h.heroCards ? estimatedEquity(h, street, index) : undefined;
+            const clearlyEnough = typeof had === 'number' && had >= equityNeeded + EXPENSIVE_CALL_MARGIN;
+            if (!clearlyEnough)
+              s.bigCalls.push({
+                handId: h.id,
+                street,
+                index,
+                callAmount: a.amount,
+                potBefore: a.potBefore,
+                equityNeeded: (equityNeeded * 100).toFixed(1),
+                equity: typeof had === 'number' ? (had * 100).toFixed(0) : null,
+              });
+          }
 
           // Call below price: the estimated equity against everyone still in (the range model, once
           // loaded) was less than the call needed, whatever the hand. After the flop every call is

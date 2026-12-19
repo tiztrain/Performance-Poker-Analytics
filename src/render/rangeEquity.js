@@ -19,7 +19,7 @@ import { computeHandPositions } from '../engine/positions.js';
 import { anonymizePlayers } from '../engine/handSummary.js';
 import { equityLookup } from '../engine/pushFold.js';
 import { estimatedEquity, setEquityEstimator } from '../engine/actionEstimate.js';
-import { CHEAP_FOLD_MARGIN, isCheapFold, priceCheckedFacing } from '../engine/stats.js';
+import { CHEAP_FOLD_MARGIN, isCheapFold, isExpensiveCall, priceCheckedFacing } from '../engine/stats.js';
 
 function browserStorage() {
   try {
@@ -59,7 +59,7 @@ export async function installEquityEstimator() {
   installed = true;
 }
 
-// Works out the estimate for every call and fold the call-below-price and cheap-fold flags check, a slice at a time (see
+// Works out the estimate for every call and fold the call-below-price, expensive-call and cheap-fold flags check, a slice at a time (see
 // loading.js), so the stats drawn next find them already remembered instead of freezing the page for
 // a second or more working them all out at once. Does nothing until the estimator is installed.
 export async function warmEstimates(hands, onProgress) {
@@ -69,7 +69,12 @@ export async function warmEstimates(hands, onProgress) {
     h => {
       ['preflop', 'flop', 'turn', 'river'].forEach(street =>
         h.streets[street].forEach((a, index) => {
-          if (priceCheckedFacing(h, street, index) || isCheapFold(h, street, index)) estimatedEquity(h, street, index);
+          if (
+            priceCheckedFacing(h, street, index) ||
+            isCheapFold(h, street, index) ||
+            (h.heroCards && isExpensiveCall(h, street, index))
+          )
+            estimatedEquity(h, street, index);
         }),
       );
     },
