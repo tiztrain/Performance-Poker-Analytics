@@ -7,6 +7,7 @@ import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
 import { WET_BOARD } from './fixtures/wetBoardHand.js';
 import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
+import { FLOP_CHECK } from './fixtures/flopCheckHand.js';
 import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
@@ -41,6 +42,7 @@ const EXPECTED_ACTION = {
   committed: ['fold'],
   sizing: ['bet', 'raise'],
   protect: ['bet', 'raise'],
+  checktp: ['check'],
   downgrade: ['bet', 'raise'],
   thinvalue: ['bet', 'raise'],
 };
@@ -63,6 +65,31 @@ describe('handFlags', () => {
       expect(f).toMatchObject({ street: 'river', index: 1, label: 'call below price', tone: 'flag' });
       expect(f.why).toContain('against an all-in needing 38.3% equity, and had about 26%');
       expect(hand.streets.river[1]).toMatchObject({ player: 'Hero', action: 'call' });
+    });
+  });
+
+  describe('flop check with top pair, then a small bet when the turn got worse', () => {
+    const hand = parseAll(FLOP_CHECK)[0];
+    const flags = handFlags(hand);
+
+    it('flags the flop check, with the kicker, the board and the SPR', () => {
+      const f = flags.find(x => x.key === 'checktp');
+      expect(f).toMatchObject({ street: 'flop', index: 0, label: 'checked top pair' });
+      expect(hand.streets.flop[0]).toMatchObject({ player: 'Hero', action: 'check' });
+      expect(f.why).toContain('top pair with a queen kicker on a two-tone flop, with an SPR of 3.3');
+    });
+
+    it('leaves the small turn bet alone once the king and a third heart arrived', () => {
+      expect(flags.find(x => x.key === 'protect')).toBeUndefined();
+    });
+
+    it('still flags a small turn bet when the turn card was a blank', () => {
+      const blank = parseAll(
+        FLOP_CHECK.replaceAll('Kh', '2c').replace('[ Jc 9h 5h 2c 2s ]', '[ Jc 9h 5h 2c 3s ]').replace('[2s]', '[3s]'),
+      )[0];
+      const f = handFlags(blank).find(x => x.key === 'protect');
+      expect(f).toMatchObject({ street: 'turn', index: 0 });
+      expect(f.why).toContain('on a two-tone board');
     });
   });
 

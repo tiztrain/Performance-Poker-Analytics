@@ -65,6 +65,7 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="raisefold">Raise-fold</button>' +
     '<button class="filter-btn" data-filter="committed">Committed folds</button>' +
     '<button class="filter-btn" data-filter="sizing">Unusual bet sizes</button>' +
+    '<button class="filter-btn" data-filter="checktp">Checked top pair</button>' +
     '<button class="filter-btn" data-filter="protect">Small bets with a pair</button>' +
     '<button class="filter-btn" data-filter="downgrade">River downgrades</button>' +
     '<button class="filter-btn" data-filter="thinvalue">Thin value</button>' +
@@ -101,6 +102,7 @@ export function bindChartAndTable(hands, mountEl) {
   const missedValueMap = new Map(s.raw.missedValue.map(b => [b.handId, b]));
   const raiseFoldMap = new Map(s.raw.raiseFolds.map(b => [b.handId, b]));
   const committedMap = new Map(s.raw.committedFolds.map(b => [b.handId, b]));
+  const checkTpMap = new Map((s.raw.checkedTopPairs || []).map(b => [b.handId, b]));
   const protectMap = new Map(s.raw.protection.map(b => [b.handId, b]));
   const downgradeMap = new Map(s.raw.riverDowngrades.map(b => [b.handId, b]));
   const thinValueMap = new Map(s.raw.thinValue.map(b => [b.handId, b]));
@@ -138,8 +140,10 @@ export function bindChartAndTable(hands, mountEl) {
       'You raised, then folded to a re-raise on the same street, after putting in 20% or more of your starting stack. Worth checking whether the first raise or the fold was the mistake.',
     committed:
       'You folded after already putting in a third or more of your starting stack. With that much in, the pot odds often make calling better than folding.',
+    checktp:
+      'Flops where you made the last raise before the flop, then checked top pair with a ten-or-better kicker, or an overpair, on a two-tone or connected board. Checking gives draws a free card and loses a street of value. The SPR (stack-to-pot ratio) is noted when it is under 5.',
     protect:
-      'Flop and turn bets of 25–50% of the pot with one pair on a two-tone or connected board, where draws and worse pairs get a cheap price. The SPR (stack-to-pot ratio) is noted when it is under 5.',
+      'Flop and turn bets of 25–50% of the pot with one pair on a two-tone or connected board, where draws and worse pairs get a cheap price. The SPR (stack-to-pot ratio) is noted when it is under 5. Left out on a turn that made your hand worse (an overcard to your top pair) or completed a flush or straight, where a small bet is a sensible size.',
     downgrade:
       'River bets with one pair after your top pair on the turn got worse: an overcard landed, or a flush or straight draw got there. Worse hands mostly fold and better ones call.',
     thinvalue: 'River bets with one pair after an opponent called both the flop and the turn of a draw-heavy board.',
@@ -362,6 +366,7 @@ export function bindChartAndTable(hands, mountEl) {
       raisefold: raiseFoldMap,
       committed: committedMap,
       sizing: sizingMap,
+      checktp: checkTpMap,
       protect: protectMap,
       downgrade: downgradeMap,
       thinvalue: thinValueMap,

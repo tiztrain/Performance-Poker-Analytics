@@ -123,25 +123,26 @@ export function categoryOnStreet(holeCards, boardCards, street) {
   return street === 'preflop' ? preflopCategory(holeCards) : postflopCategory(holeCards, boardCards);
 }
 
-// Did the river complete the obvious draws? True when the river is the third (or later) card of its
-// suit on the board, or makes three board cards within a straight's span, and Hero's own hand
-// isn't that straight or flush (or better). Folding to a bet then is usually right: few bluffs
-// are left in the bettor's range, so the cheap-fold flag stays quiet;
-// a one-pair river bet then is likely only called by better (the river-downgrade flag).
-export function riverCompletedDraws(heroCards, board) {
-  if (board.length !== 5) return false;
+// Did the last card dealt (the turn or the river) complete the obvious draws? True when it is the
+// third (or later) card of its suit on the board, or makes three board cards within a straight's
+// span, and Hero's own hand isn't that straight or flush (or better). Folding to a bet then is
+// usually right: few bluffs are left in the bettor's range, so the cheap-fold flag stays quiet; a
+// one-pair bet then is likely only called by better (the river-downgrade flag), and a small bet
+// isn't a "bet bigger" spot (the small-bet-with-a-pair flag).
+export function lastCardCompletedDraws(heroCards, board) {
+  if (board.length < 4) return false;
   const cards = board.map(parseCard);
-  const river = cards[4];
+  const last = cards[cards.length - 1];
   const ev = bestHand(heroCards, board);
   if (ev && ev.category >= 4) return false;
-  const flush = cards.filter(c => c.suit === river.suit).length >= 3;
+  const flush = cards.filter(c => c.suit === last.suit).length >= 3;
   const ranks = new Set(cards.map(c => c.rank));
   if (ranks.has(14)) ranks.add(1);
-  const riverRanks = river.rank === 14 ? [14, 1] : [river.rank];
+  const lastRanks = last.rank === 14 ? [14, 1] : [last.rank];
   let straight = false;
   for (let low = 1; low <= 10 && !straight; low++) {
     const inSpan = r => r >= low && r <= low + 4;
-    if (!riverRanks.some(inSpan)) continue;
+    if (!lastRanks.some(inSpan)) continue;
     let n = 0;
     for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
     if (n >= 3) straight = true;
@@ -149,8 +150,13 @@ export function riverCompletedDraws(heroCards, board) {
   return flush || straight;
 }
 
+// The same check for a complete board, when the river is the card that matters.
+export function riverCompletedDraws(heroCards, board) {
+  return board.length === 5 && lastCardCompletedDraws(heroCards, board);
+}
+
 // How wet (draw-heavy) a board is: two-tone (two or more cards of one suit, so flush draws are
-// possible) and connected (three different ranks within a straight's span, so straights and
+// possible; flushPossible when three or more, so a flush is already made) and connected (three different ranks within a straight's span, so straights and
 // straight draws are likely).
 export function boardTexture(board) {
   const cards = board.map(parseCard);
@@ -165,5 +171,14 @@ export function boardTexture(board) {
     for (let r = low; r <= low + 4; r++) if (ranks.has(r)) n++;
     if (n >= 3) connected = true;
   }
-  return { twoTone, connected, wet: twoTone || connected };
+  // Three or more of one suit: a flush is already possible, not just a draw.
+  const flushPossible = Object.values(suits).some(n => n >= 3);
+  return { twoTone, connected, flushPossible, wet: twoTone || connected };
+}
+
+// Words for a board's texture in flag notes, e.g. "connected, two-tone" or "three of a suit".
+export function textureWords(t) {
+  return [t.connected ? 'connected' : '', t.flushPossible ? 'three of a suit' : t.twoTone ? 'two-tone' : '']
+    .filter(Boolean)
+    .join(', ');
 }

@@ -222,6 +222,14 @@ export function flagReasonsForHand(raw, handId) {
   raw.weakContinues
     .filter(f => f.handId === handId)
     .forEach(f => reasons.push(`Called on the ${f.street} with a weak holding (${f.handClass}).`));
+  (raw.checkedTopPairs || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(
+        `Raised preflop, then checked ${f.overpair ? 'an overpair' : 'top pair'} on a draw-heavy flop` +
+          (f.spr !== null && f.spr < 5 ? ` (SPR ${f.spr}).` : '.'),
+      ),
+    );
   (raw.protection || [])
     .filter(f => f.handId === handId)
     .forEach(f =>

@@ -6,6 +6,7 @@
 // recorded in docs/ROADMAP.md section 9 so they can be changed:
 // - expensive call, weak continue, weak top pair, 3-bet called with a dominated hand: the call size (weight 1)
 // - small blind flat call: the call (weight 0.5; a habit prompt more than a big mistake)
+// - checked top pair on a wet flop as the preflop raiser: the pot (weight 0.5)
 // - river downgrade: the river bet (weight 1); thin value: the river bet (weight 0.5); small bet with a pair
 //   on a wet board: the pot (weight 0.3)
 // - small isolation raise: the raise size (weight 0.2, like other sizing prompts)
@@ -150,6 +151,17 @@ export function reasonsForHand(hand, raw, extras = {}) {
         weight: 1,
       }),
     );
+  (raw.checkedTopPairs || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'checkedTopPair',
+        street: 'flop',
+        label: `Checked ${f.overpair ? 'an overpair' : 'top pair'} on a wet flop after raising preflop`,
+        stake: (hand.streets.flop[f.index].potBefore || 0) / bb,
+        weight: 0.5,
+      }),
+    );
   (raw.protection || [])
     .filter(f => f.handId === hand.id)
     .forEach(f =>
@@ -267,6 +279,7 @@ export function drillDecision(hand, reasons) {
     'cheapFold',
     'missedValue',
     'riverDowngrade',
+    'checkedTopPair',
     'thinValue',
     'protection',
     'sizing',
@@ -283,7 +296,11 @@ export function drillDecision(hand, reasons) {
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
-  else if (['missedValue', 'sizing', 'smallIso', 'protection', 'riverDowngrade', 'thinValue'].includes(reason.type))
+  else if (
+    ['missedValue', 'sizing', 'smallIso', 'protection', 'riverDowngrade', 'thinValue', 'checkedTopPair'].includes(
+      reason.type,
+    )
+  )
     action = heroAction(hand, street, ['check', 'bet', 'raise']);
   else action = heroAction(hand, street, ['fold', 'call', 'raise', 'bet', 'check']);
   if (!action) return null;

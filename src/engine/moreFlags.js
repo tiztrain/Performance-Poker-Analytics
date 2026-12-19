@@ -9,13 +9,17 @@
 // - Sizing: a postflop bet or raise (not all-in) under 25% or over 150% of the pot.
 // - Small protection bet: a flop or turn bet of 25-50% of the pot with one pair, on a wet board
 //   (two-tone or connected), where draws get a cheap price. The note adds the SPR (stack-to-pot
-//   ratio: Hero's chips behind compared with the pot) when it is under 5.
+//   ratio: Hero's chips behind compared with the pot) when it is under 5. Not on a turn that made
+//   Hero's hand worse (an overcard to top pair) or completed a flush or straight: a small bet is a
+//   sensible size there, so "bet bigger" would be the wrong advice.
+// - Checked top pair: on the flop, the preflop raiser checked top pair with a ten-or-better kicker
+//   (or an overpair) on a wet board, giving draws a free card and losing a street of value.
 // - River downgrade: Hero had top pair (or an overpair) on the turn, the river put an overcard on
 //   the board or completed a flush or straight draw, and Hero bet one pair anyway.
 // - Thin value: a river bet with one pair after an opponent called on both the flop and the turn of
 //   a wet board (and the hand wasn't downgraded, which has its own flag).
 
-import { boardTexture, postflopCategory, riverCompletedDraws } from './handCategories.js';
+import { boardTexture, lastCardCompletedDraws, postflopCategory, riverCompletedDraws } from './handCategories.js';
 import { bestHand, parseCard } from './cards.js';
 
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
@@ -50,6 +54,9 @@ function heroPairRank(heroCards, board) {
 
 const topRank = board => Math.max(...board.map(c => parseCard(c).rank));
 
+// Order of the hand categories, weakest first, to tell when a new card made Hero's hand worse.
+const CATEGORY_RANK = { nothing: 0, draw: 1, weakPair: 2, topPair: 3, strong: 4 };
+
 const boardThrough = (hand, street) =>
   street === 'flop'
     ? hand.board.flop
@@ -71,7 +78,13 @@ function pairBetFlags(hand, flags, stack) {
       const pct = (100 * size) / a.potBefore;
       if (street !== 'river') {
         const texture = boardTexture(board);
-        if (!a.allin && pct >= 25 && pct < 50 && texture.wet) {
+        // A turn that weakened Hero's hand or completed a draw makes a small bet the right size.
+        const worse =
+          street === 'turn' &&
+          (CATEGORY_RANK[postflopCategory(hand.heroCards, board)] <
+            CATEGORY_RANK[postflopCategory(hand.heroCards, hand.board.flop)] ||
+            lastCardCompletedDraws(hand.heroCards, board));
+        if (!a.allin && pct >= 25 && pct < 50 && texture.wet && !worse) {
           const behind = stack - investedBefore(hand, street, i);
           flags.protection.push({
             handId: hand.id,
@@ -81,6 +94,7 @@ function pairBetFlags(hand, flags, stack) {
             spr: +(behind / a.potBefore).toFixed(1),
             twoTone: texture.twoTone,
             connected: texture.connected,
+            flushPossible: texture.flushPossible,
           });
         }
         return;
@@ -105,6 +119,42 @@ function pairBetFlags(hand, flags, stack) {
   });
 }
 
+// Checked top pair: Hero made the last raise before the flop, then checked the flop (with no bet in
+// front) holding top pair with a ten-or-better kicker, or an overpair, on a wet board.
+function checkedTopPairFlag(hand, flags, stack) {
+  const flop = hand.board.flop;
+  if (!flop || flop.length !== 3 || !flop.every(Boolean)) return;
+  const lastRaise = hand.streets.preflop.filter(a => a.action === 'raise').at(-1);
+  if (!lastRaise || lastRaise.player !== 'Hero') return;
+  const i = hand.streets.flop.findIndex(a => a.player === 'Hero');
+  const a = hand.streets.flop[i];
+  if (!a || a.action !== 'check') return;
+  if (hand.streets.flop.slice(0, i).some(x => x.action === 'bet' || x.action === 'raise')) return;
+  const pair = heroPairRank(hand.heroCards, flop);
+  const top = topRank(flop);
+  if (pair === null || pair < top) return;
+  const holeRanks = hand.heroCards.map(c => parseCard(c).rank);
+  const overpair = holeRanks[0] === holeRanks[1];
+  const kicker = overpair ? null : (holeRanks.find(r => r !== pair) ?? pair);
+  if (!overpair && kicker < 10) return;
+  const texture = boardTexture(flop);
+  if (!texture.wet) return;
+  const pot = a.potBefore;
+  const opponents = new Set(hand.streets.flop.filter(x => x.player !== 'Hero').map(x => x.player)).size;
+  flags.checkedTopPairs.push({
+    handId: hand.id,
+    street: 'flop',
+    index: i,
+    overpair,
+    kicker,
+    spr: pot > 0 ? +((stack - investedBefore(hand, 'flop', i)) / pot).toFixed(1) : null,
+    twoTone: texture.twoTone,
+    connected: texture.connected,
+    flushPossible: texture.flushPossible,
+    opponents,
+  });
+}
+
 export function moreFlagsForHand(hand) {
   const flags = {
     missedValue: [],
@@ -114,6 +164,7 @@ export function moreFlagsForHand(hand) {
     protection: [],
     riverDowngrades: [],
     thinValue: [],
+    checkedTopPairs: [],
   };
   if (!hand.heroCards || !hand.heroStartStack) return flags;
   const stack = hand.heroStartStack;
@@ -148,6 +199,7 @@ export function moreFlagsForHand(hand) {
   }
 
   pairBetFlags(hand, flags, stack);
+  checkedTopPairFlag(hand, flags, stack);
 
   STREETS.forEach(street => {
     const acts = hand.streets[street];
@@ -212,6 +264,7 @@ export function moreFlags(hands) {
     protection: [],
     riverDowngrades: [],
     thinValue: [],
+    checkedTopPairs: [],
   };
   hands.forEach(h => {
     const f = moreFlagsForHand(h);

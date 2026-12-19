@@ -432,3 +432,13 @@ Choices made while building without the owner present. Each can be changed; say 
   - _No page freeze._ The estimates for every checked call and fold are worked out a slice at a time before the stats
     are drawn (about 0.8 seconds for 2,600 hands, with the page still responsive), instead of in one block.
   - _Play-quality scores_ are recalculated (version 5), since the range model changed.
+- **Flop checks and turn bets (from a reviewed QJ hand on J-9-5 then K♥, #307606100084):**
+  - _Checked top pair flag (tag "checked top pair")._ Hero made the last raise before the flop, then checked the flop
+    with no bet in front, holding top pair with a ten-or-better kicker or an overpair, on a two-tone or connected flop.
+    The note adds the SPR when it is under 5 but the flag doesn't require it. It fires heads-up and multiway, in and out
+    of position. Weaker kickers are left out, since checking them for pot control is often fine. Flop only for now.
+  - _Small bet with a pair, on the turn._ No longer fires when the turn made Hero's hand worse (for example top pair
+    became second pair to an overcard) or completed a flush or straight Hero doesn't hold. A small bet is a sensible
+    size there.
+  - _Board words._ A board with three or more of a suit is now described as "three of a suit", not "two-tone". The
+    board check always used the turn card; it only lacked a word for a flush already being possible.
