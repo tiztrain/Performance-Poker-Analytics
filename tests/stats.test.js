@@ -10,6 +10,7 @@ import {
   roughOuts,
 } from '../src/engine/stats.js';
 import { bestHand } from '../src/engine/cards.js';
+import { boardTexture, lastCardCompletedDraws, textureWords } from '../src/engine/handCategories.js';
 import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 import { SAMPLE } from '../src/sample-hand.js';
 import { MULTIWAY } from './fixtures/multiwayHand.js';
@@ -171,6 +172,16 @@ describe('a dominated top pair on a monotone board (modelled on a reviewed hand)
     expect(done('Kh 6h', 'Kd 9s 7c 2c 8h')).toBe(true); // 9-8-7: straights possible
     expect(done('Kh 6h', 'Kd 9s 4c 2c 2h')).toBe(false); // a blank
     expect(done('As 6s', 'Ks 9s 7d 2c Js')).toBe(false); // Hero has the flush
+  });
+
+  it('knows when the turn completed the draws, and describes a three-flush board', () => {
+    const done = (hole, board) => lastCardCompletedDraws(hole.split(' '), board.split(' '));
+    expect(done('Jh Qc', 'Jc 9h 5h Kh')).toBe(true); // third heart
+    expect(done('Jh Qc', 'Jc 9h 5h 2c')).toBe(false);
+    expect(done('Jh Qc', 'Jc 9h 5h')).toBe(false); // the flop has no last card to judge
+    expect(textureWords(boardTexture('Jc 9h 5h Kh'.split(' ')))).toBe('connected, three of a suit'); // QT makes a straight
+    expect(textureWords(boardTexture('Jc 9h 5h'.split(' ')))).toBe('two-tone');
+    expect(textureWords(boardTexture('Jc Th 9c'.split(' ')))).toBe('connected, two-tone');
   });
 
   it('still flags a cheap river fold on a blank', () => {

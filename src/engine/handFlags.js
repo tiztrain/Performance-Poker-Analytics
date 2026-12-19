@@ -6,6 +6,7 @@
 
 import { computeStats } from './stats.js';
 import { bestHand } from './cards.js';
+import { textureWords } from './handCategories.js';
 
 const STREET_WORD = { preflop: 'before the flop', flop: 'on the flop', turn: 'on the turn', river: 'on the river' };
 
@@ -39,6 +40,7 @@ function commitIndex(hand) {
 // the short name for the hand table's row (e.g. "missed value?"), tag adds the street for the hand's
 // detail ("missed value? · river"), tone is the tag's colour (flag, win or info), why is the sentence.
 const RANK_WORD = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9' };
+const HIGH_RANK_WORD = { 10: 'ten', 11: 'jack', 12: 'queen', 13: 'king', 14: 'ace' };
 
 export function handFlags(hand) {
   const raw = computeStats([hand]).raw;
@@ -234,10 +236,31 @@ export function handFlags(hand) {
         '% of the pot ' +
         STREET_WORD[f.street] +
         ' with one pair on a ' +
-        [f.connected ? 'connected' : '', f.twoTone ? 'two-tone' : ''].filter(Boolean).join(', ') +
+        textureWords(f) +
         ' board' +
         (f.spr < 5 ? ', with an SPR of ' + f.spr + ' (your stack is under 5 pots)' : '') +
         '. Draws and worse pairs call cheaply. A bet of 55–75% charges them and builds the pot. Was a bigger bet better?',
+    ),
+  );
+  (raw.checkedTopPairs || []).forEach(f =>
+    add(
+      'checktp',
+      f,
+      'checked top pair',
+      'flag',
+      'You raised before the flop, then checked ' +
+        (f.overpair
+          ? 'an overpair'
+          : 'top pair with ' + (f.kicker === 14 ? 'an ' : 'a ') + HIGH_RANK_WORD[f.kicker] + ' kicker') +
+        ' on a ' +
+        textureWords(f) +
+        ' flop' +
+        (f.opponents > 1 ? ' against ' + f.opponents + ' opponents' : '') +
+        (f.spr !== null && f.spr < 5 ? ', with an SPR of ' + f.spr + ' (your stack is under 5 pots)' : '') +
+        '. Checking gives every draw a free card and skips a street of value from worse pairs. ' +
+        'A bet of about 33–50% of the pot charges them' +
+        (f.spr !== null && f.spr < 5 ? ' and sets up getting all-in by the river' : '') +
+        '. Was betting better?',
     ),
   );
   raw.riverDowngrades.forEach(f =>
