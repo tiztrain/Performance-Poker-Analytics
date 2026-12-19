@@ -156,7 +156,15 @@ c1c10001: raises 6,000 to 10,000
 Hero: folds`,
     );
     expect(moreFlagsForHand(deeper).committedFolds).toEqual([
-      { handId: '900000000063', street: 'preflop', index: 6, invested: 4000, pctStack: 40 },
+      {
+        handId: '900000000063',
+        street: 'preflop',
+        index: 6,
+        invested: 4000,
+        pctStack: 40,
+        equityNeeded: '29.7',
+        equity: null,
+      },
     ]);
   });
 

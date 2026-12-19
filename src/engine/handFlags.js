@@ -310,13 +310,56 @@ export function handFlags(hand) {
     add(
       'committed',
       f,
-      'committed fold',
+      'close fold, big pot',
       'flag',
       'You folded ' +
         STREET_WORD[f.street] +
-        ' after putting in ' +
-        f.pctStack +
-        '% of your starting stack. With that much in, the price to call is often good enough.',
+        ' in a big pot, where calling needed ' +
+        f.equityNeeded +
+        '% equity' +
+        (f.equity !== null && f.equity !== undefined
+          ? ' and you had about ' + f.equity + '% against their estimated range'
+          : '') +
+        '. The chips already in don’t count; only the price against your equity does. ' +
+        'Check whether their range had enough draws and bluffs to make calling better.',
+    ),
+  );
+  (raw.smallThreeBets || []).forEach(f =>
+    add(
+      'small3b',
+      f,
+      'small 3-bet',
+      'flag',
+      'You re-raised to ' +
+        f.toBB +
+        'bb, only ' +
+        f.ratio +
+        '× the ' +
+        f.openBB +
+        'bb open. That gives them a cheap call with almost any hand and leaves awkward stacks after the flop. ' +
+        (f.stackBB !== null && f.stackBB < 40
+          ? 'With ' +
+            f.stackBB +
+            'bb, shoving all-in is often best; otherwise re-raise to about 2.5–3× the open (more out of position) and plan to call a shove.'
+          : 'A re-raise of about 3× the open (more out of position) is usual.'),
+    ),
+  );
+  (raw.lowSprCalls || []).forEach(f =>
+    add(
+      'spr1',
+      f,
+      'call leaves SPR under 1',
+      'flag',
+      'After this call ' +
+        f.behindBB +
+        'bb was left to bet into a ' +
+        f.potBB +
+        'bb pot (an SPR of ' +
+        f.spr +
+        '), so any later bet gives you a price you can’t fold to. Decide here whether you are all-in or folding' +
+        (f.foldedLater
+          ? '. You called, then folded later: the costliest of the three ways to play it.'
+          : '; calling is really choosing all-in.'),
     ),
   );
   raw.sizing.forEach(f =>

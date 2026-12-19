@@ -7,6 +7,8 @@
 // - expensive call, weak continue, weak top pair, 3-bet called with a dominated hand: the call size (weight 1)
 // - small blind flat call: the call (weight 0.5; a habit prompt more than a big mistake)
 // - checked top pair on a wet flop as the preflop raiser: the pot (weight 0.5)
+// - small 3-bet: the 3-bet size (weight 0.5); call leaving SPR under 1: the pot (weight 1 if Hero folded
+//   later, else 0.5); big-pot fold: the chips already in (weight 1)
 // - river downgrade: the river bet (weight 1); thin value: the river bet (weight 0.5); small bet with a pair
 //   on a wet board: the pot (weight 0.3)
 // - small isolation raise: the raise size (weight 0.2, like other sizing prompts)
@@ -146,9 +148,33 @@ export function reasonsForHand(hand, raw, extras = {}) {
       reasons.push({
         type: 'committedFold',
         street: f.street,
-        label: `Folded on the ${f.street} with ${f.pctStack}% of the stack already in`,
+        label: f.equity
+          ? `Folded a big pot on the ${f.street} needing ${f.equityNeeded}% with about ${f.equity}% estimated`
+          : `Folded a big pot on the ${f.street} needing ${f.equityNeeded}%`,
         stake: f.invested / bb,
         weight: 1,
+      }),
+    );
+  (raw.smallThreeBets || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'smallThreeBet',
+        street: 'preflop',
+        label: `3-bet to only ${f.ratio}× the open`,
+        stake: f.toBB || 0,
+        weight: 0.5,
+      }),
+    );
+  (raw.lowSprCalls || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'lowSprCall',
+        street: f.street,
+        label: `Called on the ${f.street}, leaving an SPR of ${f.spr}`,
+        stake: f.potBB || 0,
+        weight: f.foldedLater ? 1 : 0.5,
       }),
     );
   (raw.checkedTopPairs || [])
@@ -270,6 +296,7 @@ export function drillDecision(hand, reasons) {
     'pushFold',
     'bigCall',
     'belowPrice',
+    'lowSprCall',
     'weakContinue',
     'weakTopPair',
     'calledThreeBet',
@@ -284,6 +311,7 @@ export function drillDecision(hand, reasons) {
     'protection',
     'sizing',
     'smallIso',
+    'smallThreeBet',
     'missed3b',
     'race',
     'allInSwing',
@@ -292,14 +320,25 @@ export function drillDecision(hand, reasons) {
   if (!reason) return null;
   const street = reason.street;
   let action;
-  if (['bigCall', 'belowPrice', 'weakContinue', 'weakTopPair', 'calledThreeBet', 'sbFlat'].includes(reason.type))
+  if (
+    ['bigCall', 'belowPrice', 'lowSprCall', 'weakContinue', 'weakTopPair', 'calledThreeBet', 'sbFlat'].includes(
+      reason.type,
+    )
+  )
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
   else if (
-    ['missedValue', 'sizing', 'smallIso', 'protection', 'riverDowngrade', 'thinValue', 'checkedTopPair'].includes(
-      reason.type,
-    )
+    [
+      'missedValue',
+      'sizing',
+      'smallIso',
+      'protection',
+      'riverDowngrade',
+      'thinValue',
+      'checkedTopPair',
+      'smallThreeBet',
+    ].includes(reason.type)
   )
     action = heroAction(hand, street, ['check', 'bet', 'raise']);
   else action = heroAction(hand, street, ['fold', 'call', 'raise', 'bet', 'check']);

@@ -68,7 +68,8 @@ infrastructure-as-code for hosting.
   saved in this browser.
 - **More flags:** missed value (two pair or better checked down on the river, or bet
   under a third of the pot), raise-fold (raising, then folding to a re-raise with 20%+
-  of your stack in), committed folds (folding with a third or more of your stack in)
+  of your stack in), close folds in big pots (folding facing a bet with a third or more of your stack in, when
+  your estimated equity was close to the price or above it; the chips already in don't count)
   and unusual bet sizes (under 25% or over 150% of the pot after the flop), each with a
   hand-table filter. Every call in the hand detail shows the equity it needed, and each street shows the pot as it started (plus the final pot under Result).
 - **Where each flag points:** the hand table shows each flag's short name (e.g. "missed
@@ -200,6 +201,8 @@ infrastructure-as-code for hosting.
   | Called 3-bets             | Re-raises called with an offsuit hand a 3-bet range often dominates (A9o, KTo, QTo and worse), noting a short stack, a possible squeeze behind, or being out of position                                         |
   | Small blind flat calls    | Opens you called from the small blind, where re-raising or folding is usually better                                                                                                                             |
   | Checked top pair          | Flops where you raised preflop, then checked top pair (ten-or-better kicker) or an overpair on a two-tone or connected board (SPR noted when under 5)                                                            |
+  | Small 3-bets              | Re-raises to under 2.5× the open (not all-in); under 40bb the note suggests shoving                                                                                                                              |
+  | Calls leaving SPR under 1 | Flop and turn calls after which less than a pot is left to bet, so the spot was all-in or fold                                                                                                                   |
   | Small bets with a pair    | Flop and turn bets of 25–50% of the pot with one pair on a two-tone or connected board (SPR noted when under 5), except on a turn that made your hand worse or completed a flush or straight                     |
   | River downgrades          | River bets with one pair after your turn top pair got worse (an overcard, or a flush or straight draw got there)                                                                                                 |
   | Thin value                | River bets with one pair after an opponent called the flop and turn of a draw-heavy board                                                                                                                        |

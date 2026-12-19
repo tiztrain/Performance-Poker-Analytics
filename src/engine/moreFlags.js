@@ -5,7 +5,12 @@
 //   nobody bet (Hero checked it down) or Hero bet under 33% of the pot.
 // - Raise-fold: Hero raised on a street, then folded to a re-raise on the same street, after
 //   putting in 20% or more of their starting stack.
-// - Committed fold: Hero folded after already putting in a third or more of their starting stack.
+// - Big-pot fold (key "committed"): Hero folded facing a bet with a third or more of their starting
+//   stack already in, and the estimated equity was at least the price minus 5 points. The chips
+//   already in don't make calling right (they are spent either way); only the price against the
+//   equity does.
+// - Small 3-bet: a re-raise to under 2.5 times the open.
+// - Call leaves SPR under 1: a flop or turn call after which less than a pot is left to bet.
 // - Sizing: a postflop bet or raise (not all-in) under 25% or over 150% of the pot.
 // - Small protection bet: a flop or turn bet of 25-50% of the pot with one pair, on a wet board
 //   (two-tone or connected), where draws get a cheap price. The note adds the SPR (stack-to-pot
@@ -21,26 +26,105 @@
 
 import { boardTexture, lastCardCompletedDraws, postflopCategory, riverCompletedDraws } from './handCategories.js';
 import { bestHand, parseCard } from './cards.js';
+import { estimatedEquity } from './actionEstimate.js';
 
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
-function streetInvestment(hand, street, uptoIndex) {
+function streetInvestment(hand, street, uptoIndex, player = 'Hero') {
   let put = 0;
   hand.streets[street].slice(0, uptoIndex).forEach(a => {
-    if (a.player !== 'Hero') return;
+    if (a.player !== player) return;
     if (a.action === 'raise') put = a.to;
     else if (a.amount) put += a.amount;
   });
   return put;
 }
 
-function investedBefore(hand, street, index) {
-  let total = (hand.antes && hand.antes.Hero) || 0;
+function investedBefore(hand, street, index, player = 'Hero') {
+  let total = (hand.antes && hand.antes[player]) || 0;
   for (const st of STREETS) {
-    if (st === street) return total + streetInvestment(hand, st, index);
-    total += streetInvestment(hand, st, hand.streets[st].length);
+    if (st === street) return total + streetInvestment(hand, st, index, player);
+    total += streetInvestment(hand, st, hand.streets[st].length, player);
   }
   return total;
+}
+
+// A player's chips behind just before the action at (street, index).
+function behindBefore(hand, street, index, player) {
+  const seat = hand.seats.find(x => x.name === player);
+  return seat ? seat.stack - investedBefore(hand, street, index, player) : null;
+}
+
+// A big-pot fold is flagged only when Hero's estimated equity was at least the price minus this
+// much (a close decision or better). What is already in the pot doesn't count: only the price.
+export const BIG_POT_FOLD_MARGIN = 0.05;
+
+// A Hero fold facing a bet with a third or more of the starting stack already in: the folds where
+// the most is at stake. Whether it is flagged then depends on the price against the estimate.
+export function isBigPotFold(hand, street, index) {
+  const a = hand.streets[street][index];
+  if (!a || a.player !== 'Hero' || a.action !== 'fold' || !(a.toCall > 0) || !hand.heroStartStack) return false;
+  return investedBefore(hand, street, index) >= hand.heroStartStack / 3;
+}
+
+// A 3-bet smaller than this many times the open gives the opener a cheap call.
+export const SMALL_3BET_RATIO = 2.5;
+
+// Small 3-bet: Hero re-raised a single open (not all-in) to under 2.5 times its size, without going
+// all-in. The note says when Hero had under 40bb, where shoving all-in is often best.
+function smallThreeBetFlag(hand, flags) {
+  const pre = hand.streets.preflop;
+  pre.forEach((a, i) => {
+    if (a.player !== 'Hero' || a.action !== 'raise' || a.allin) return;
+    const raises = pre.slice(0, i).filter(x => x.action === 'raise');
+    if (raises.length !== 1 || raises[0].player === 'Hero' || raises[0].allin) return;
+    const ratio = a.to / raises[0].to;
+    if (!(ratio < SMALL_3BET_RATIO)) return;
+    flags.smallThreeBets.push({
+      handId: hand.id,
+      street: 'preflop',
+      index: i,
+      ratio: +ratio.toFixed(1),
+      toBB: hand.bb > 0 ? +(a.to / hand.bb).toFixed(1) : null,
+      openBB: hand.bb > 0 ? +(raises[0].to / hand.bb).toFixed(1) : null,
+      stackBB: hand.heroStartBB !== null ? Math.round(hand.heroStartBB) : null,
+    });
+  });
+}
+
+// Call leaves SPR under 1: a flop or turn call (not all-in) after which the chips that can still be
+// bet (the smaller of Hero's and the bettor's stacks) are less than the pot. Any later bet then gets
+// a price Hero can't fold to, so the call is really a decision to go all-in, or the fold should come
+// now. The note says when Hero folded later in the hand, the costliest way to play it.
+function lowSprCallFlag(hand, flags) {
+  ['flop', 'turn'].forEach(street => {
+    hand.streets[street].forEach((a, i) => {
+      if (a.player !== 'Hero' || a.action !== 'call' || a.allin) return;
+      const bettor = [...hand.streets[street].slice(0, i)]
+        .reverse()
+        .find(x => x.player !== 'Hero' && (x.action === 'bet' || x.action === 'raise'));
+      if (!bettor || bettor.allin) return;
+      const heroBehind = behindBefore(hand, street, i, 'Hero') - a.amount;
+      const theirBehind = behindBefore(hand, street, i, bettor.player);
+      if (heroBehind === null || theirBehind === null) return;
+      const effective = Math.min(heroBehind, theirBehind);
+      const pot = a.potBefore + a.amount;
+      if (!(effective > 0) || !(pot > 0) || effective >= pot) return;
+      const later = STREETS.slice(STREETS.indexOf(street));
+      const foldedLater = later.some((st, k) =>
+        hand.streets[st].some((x, j) => (k > 0 || j > i) && x.player === 'Hero' && x.action === 'fold'),
+      );
+      flags.lowSprCalls.push({
+        handId: hand.id,
+        street,
+        index: i,
+        spr: +(effective / pot).toFixed(2),
+        behindBB: hand.bb > 0 ? +(effective / hand.bb).toFixed(1) : null,
+        potBB: hand.bb > 0 ? +(pot / hand.bb).toFixed(1) : null,
+        foldedLater,
+      });
+    });
+  });
 }
 
 // The rank of Hero's pair when Hero holds exactly one pair made with their own cards (a pocket pair
@@ -165,6 +249,8 @@ export function moreFlagsForHand(hand) {
     riverDowngrades: [],
     thinValue: [],
     checkedTopPairs: [],
+    smallThreeBets: [],
+    lowSprCalls: [],
   };
   if (!hand.heroCards || !hand.heroStartStack) return flags;
   const stack = hand.heroStartStack;
@@ -200,6 +286,8 @@ export function moreFlagsForHand(hand) {
 
   pairBetFlags(hand, flags, stack);
   checkedTopPairFlag(hand, flags, stack);
+  smallThreeBetFlag(hand, flags);
+  lowSprCallFlag(hand, flags);
 
   STREETS.forEach(street => {
     const acts = hand.streets[street];
@@ -223,15 +311,22 @@ export function moreFlagsForHand(hand) {
             pctStack: Math.round((100 * onStreet) / stack),
           });
         }
-        const total = investedBefore(hand, street, i);
-        if (total >= stack / 3) {
-          flags.committedFolds.push({
-            handId: hand.id,
-            street,
-            index: i,
-            invested: total,
-            pctStack: Math.round((100 * total) / stack),
-          });
+        // Big-pot fold: a third or more of the stack in, and the estimated equity at least the price
+        // minus 5 points. Until the range charts load there is no estimate, and the price is shown alone.
+        if (isBigPotFold(hand, street, i)) {
+          const total = investedBefore(hand, street, i);
+          const need = a.toCall / (a.potBefore + a.toCall);
+          const had = estimatedEquity(hand, street, i);
+          if (!(typeof had === 'number' && had < need - BIG_POT_FOLD_MARGIN))
+            flags.committedFolds.push({
+              handId: hand.id,
+              street,
+              index: i,
+              invested: total,
+              pctStack: Math.round((100 * total) / stack),
+              equityNeeded: (need * 100).toFixed(1),
+              equity: typeof had === 'number' ? (had * 100).toFixed(0) : null,
+            });
         }
       }
 
@@ -265,6 +360,8 @@ export function moreFlags(hands) {
     riverDowngrades: [],
     thinValue: [],
     checkedTopPairs: [],
+    smallThreeBets: [],
+    lowSprCalls: [],
   };
   hands.forEach(h => {
     const f = moreFlagsForHand(h);

@@ -449,3 +449,16 @@ Choices made while building without the owner present. Each can be changed; say 
   - Calls between the price and the price plus 5 points stay flagged as close decisions. Calls below the price get both
     this flag and "call below price".
   - Preflop expensive calls that aren't against an all-in are also estimated, against the raiser's chart range.
+- **Commitment and 3-bet sizing (from a reviewed JJ hand: 3-bet to 4bb at 25bb, flop call, turn fold, #307623700148):**
+  - _Committed fold, reworded as "close fold, big pot"._ Still only folds facing a bet with a third or more of the
+    stack already in (the filter key stays `committed`), but now flagged only when the estimated equity was at least
+    the price minus 5 points. The note no longer argues from chips already in (sunk cost); it compares the price with
+    the estimate and asks whether their range had enough draws and bluffs. Until the range charts load, the price is
+    shown alone and the fold is flagged as before. On the demo: 6 flagged.
+  - _Small 3-bet flag._ A re-raise of a single open (neither all-in) to under 2.5× the open. Under 40bb the note
+    suggests shoving; otherwise about 3× (more out of position). 4-bets aren't checked. The demo Hero now makes 30% of
+    their 3-bets only 2× the open, so the flag shows there (12 in the demo).
+  - _Call leaves SPR under 1._ A flop or turn call, not all-in, facing a bet that wasn't all-in, after which the
+    smaller of Hero's and the bettor's stacks is less than the pot. Weight 1 in the review queue when Hero folded later
+    in the hand (call-then-fold), 0.5 otherwise. It fires whether or not the call was right, as a prompt to decide
+    all-in or fold on that street. On the demo: 26.
