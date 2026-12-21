@@ -108,6 +108,11 @@ export function isExpensiveCall(h, street, index) {
 
 // Calling a 3-bet with less than this many big blinds leaves too little behind to play the hand.
 export const SHORT_3BET_CALL_BB = 50;
+// The often-dominated 3-bet call is flagged only at a real price: a re-raise of at least 2.5× the
+// raise before it, or a call needing over 25% equity. Against a min-3-bet (about 6-to-1, needing
+// around 13%) even a dominated hand has enough equity, and position helps it, so calling is fine.
+export const DOM3B_MIN_RATIO = 2.5;
+export const DOM3B_MIN_NEED = 0.25;
 
 // The last bet or raise by an opponent before action `index` on `street` (null if none).
 function lastAggressor(h, street, index) {
@@ -167,7 +172,11 @@ function preflopPositionFlags(h, s) {
     }
     if (a.player === 'Hero' && a.action === 'call' && raisesSoFar >= 2) {
       const raise = [...acts.slice(0, index)].reverse().find(x => x.action === 'raise');
-      if (raise && raise.player !== 'Hero' && !raise.allin && isDominatedOffsuit(h.heroCards)) {
+      const priorRaise = raise && [...acts.slice(0, acts.indexOf(raise))].reverse().find(x => x.action === 'raise');
+      const ratio = raise && priorRaise ? raise.to / priorRaise.to : null;
+      const need = a.amount / (a.potBefore + a.amount);
+      const realPrice = need > DOM3B_MIN_NEED || ratio === null || ratio >= DOM3B_MIN_RATIO;
+      if (raise && raise.player !== 'Hero' && !raise.allin && isDominatedOffsuit(h.heroCards) && realPrice) {
         const stackBB = (h.heroStartStack || 0) / bb;
         const raiseIdx = acts.indexOf(raise);
         // Still to act after Hero: players in the hand, other than the raiser, who haven't acted
@@ -185,7 +194,8 @@ function preflopPositionFlags(h, s) {
           short: stackBB < SHORT_3BET_CALL_BB,
           squeezeBehind: behind.length,
           oop: hasPositionOn(h, 'Hero', [raise.player]) === false,
-          equityNeeded: ((a.amount / (a.potBefore + a.amount)) * 100).toFixed(1),
+          equityNeeded: (need * 100).toFixed(1),
+          ratio: ratio === null ? null : +ratio.toFixed(1),
           callAmount: a.amount,
         });
       }

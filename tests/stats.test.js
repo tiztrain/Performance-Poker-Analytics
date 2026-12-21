@@ -352,6 +352,59 @@ describe('calls below price', () => {
   });
 });
 
+describe('3-bet calls with an often-dominated hand, at the price offered', () => {
+  // Modelled on a reviewed hand: Hero opens A7 offsuit from the cutoff and the small blind re-raises
+  // to only 1.5× the open, so calling needs about 14%.
+  const minThreeBet = `CoinPoker Hand #900000000150: NLH (100/200/0) 2026/09/21 21:00:00 AEST
+Tournament 'Test Regular' '50120' 6-max Seat #6 is the button
+Seat 1: h1h00001 (10,000 in chips)
+Seat 2: h1h00002 (10,000 in chips)
+Seat 3: h1h00003 (10,000 in chips)
+Seat 4: h1h00004 (10,000 in chips)
+Seat 5: Hero (10,000 in chips)
+Seat 6: h1h00006 (10,000 in chips)
+h1h00001: posts small blind 100
+h1h00002: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Ac 7d]
+h1h00003: folds
+h1h00004: folds
+Hero: raises 200 to 400
+h1h00006: folds
+h1h00001: raises 200 to 600
+h1h00002: folds
+Hero: calls 200
+*** FLOP *** [Ah 8h Qd]
+h1h00001: checks
+Hero: checks
+*** TURN *** [Ah 8h Qd] [2c]
+h1h00001: checks
+Hero: checks
+*** RIVER *** [Ah 8h Qd 2c] [3s]
+h1h00001: checks
+Hero: checks
+*** SHOWDOWN ***
+h1h00001: shows [Kh Kd] (One Pair)
+Hero: shows [Ac 7d] (One Pair)
+Hero collected 1,400 from pot
+*** SUMMARY ***
+Total pot 1,400
+Board [ Ah 8h Qd 2c 3s ]`;
+
+  it('leaves a call of a min-3-bet alone', () => {
+    expect(computeStats(parseAll(minThreeBet)).raw.calledThreeBets).toEqual([]);
+  });
+
+  it('still flags a call of a 3× re-raise', () => {
+    const normal = parseAll(
+      minThreeBet.replace('raises 200 to 600', 'raises 800 to 1,200').replace('Hero: calls 200', 'Hero: calls 800'),
+    );
+    expect(computeStats(normal).raw.calledThreeBets).toEqual([
+      expect.objectContaining({ ratio: 3, equityNeeded: '30.8' }),
+    ]);
+  });
+});
+
 describe('small blind flat calls', () => {
   it('flags calling an open from the small blind, noting the big blind behind and the caller', () => {
     const raw = computeStats(parseAll(DOMINATED)).raw;

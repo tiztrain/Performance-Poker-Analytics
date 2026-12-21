@@ -129,7 +129,7 @@ export function bindChartAndTable(hands, mountEl) {
     sbflat:
       'Opens you called from the small blind. You’re out of position for the whole hand and the big blind can still re-raise behind you, so re-raising or folding is usually better than calling.',
     dom3b:
-      'Re-raises you called with an offsuit hand a re-raising range often dominates (A9o, KTo, QTo and worse), noting when you were under 50bb, a player behind could still squeeze, or you were out of position. These usually belong in the folding part of your fold-to-3-bet range.',
+      'Re-raises (at least 2.5× the raise before, or needing over 25% equity) you called with an offsuit hand a re-raising range often dominates (A9o, KTo, QTo and worse), noting when you were under 50bb, a player behind could still squeeze, or you were out of position. These usually belong in the folding part of your fold-to-3-bet range.',
     isosize:
       'Raises over limpers smaller than 3bb, plus 1bb for each extra limper and 1bb more if you will be out of position after the flop. A bigger raise wins the pot more often straight away and keeps it heads-up.',
     belowprice:
