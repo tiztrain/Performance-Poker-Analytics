@@ -474,3 +474,7 @@ Choices made while building without the owner present. Each can be changed; say 
     they flag, so a drill on a check-raise stops at the raise, not the check.
   - _Demo data._ The demo Hero now overplays medium hands 30% of the time (a big river bet, or a min-raise of a small
     flop or turn bet), so both flags show in the demo (8 and 2).
+- **3-bet calls checked against the price (from a reviewed A7o call of a min-3-bet, #312177100001):** the "called
+  3-bet" flag now needs a real price: a re-raise of at least 2.5× the raise before it, or a call needing over 25%
+  equity. Against a min-3-bet (about 6-to-1) even an often-dominated hand has enough equity, especially in position.
+  When there is no earlier raise to compare (a limp, then a raise and a re-raise), only the hand decides, as before.
