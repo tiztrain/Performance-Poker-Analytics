@@ -66,6 +66,8 @@ export function chartAndTableSkeletonHtml(showChart) {
     '<button class="filter-btn" data-filter="committed">Close folds, big pots</button>' +
     '<button class="filter-btn" data-filter="small3b">Small 3-bets</button>' +
     '<button class="filter-btn" data-filter="spr1">Calls leaving SPR under 1</button>' +
+    '<button class="filter-btn" data-filter="bigthin">Big bets, thin hands</button>' +
+    '<button class="filter-btn" data-filter="raisethin">Raised a medium pair</button>' +
     '<button class="filter-btn" data-filter="sizing">Unusual bet sizes</button>' +
     '<button class="filter-btn" data-filter="checktp">Checked top pair</button>' +
     '<button class="filter-btn" data-filter="protect">Small bets with a pair</button>' +
@@ -110,6 +112,8 @@ export function bindChartAndTable(hands, mountEl) {
   const protectMap = new Map(s.raw.protection.map(b => [b.handId, b]));
   const downgradeMap = new Map(s.raw.riverDowngrades.map(b => [b.handId, b]));
   const thinValueMap = new Map(s.raw.thinValue.map(b => [b.handId, b]));
+  const bigThinMap = new Map((s.raw.bigThinBets || []).map(b => [b.handId, b]));
+  const raiseThinMap = new Map((s.raw.thinRaises || []).map(b => [b.handId, b]));
   const sizingMap = new Map();
   s.raw.sizing.forEach(b => {
     if (!sizingMap.has(b.handId)) sizingMap.set(b.handId, []);
@@ -154,8 +158,12 @@ export function bindChartAndTable(hands, mountEl) {
     downgrade:
       'River bets with one pair after your top pair on the turn got worse: an overcard landed, or a flush or straight draw got there. Worse hands mostly fold and better ones call.',
     thinvalue: 'River bets with one pair after an opponent called both the flop and the turn of a draw-heavy board.',
+    bigthin:
+      'River bets of 60% of the pot or more with second pair or worse. Worse hands mostly fold and better ones call, so the bet turns showdown value into a bluff. Check, or bet small (25–33%) for thin value.',
+    raisethin:
+      'Flop and turn raises of a small bet (under half the pot) with second pair or worse, noting players still to act behind you. Calling usually keeps their bluffs in and controls the pot.',
     sizing:
-      'Bets or raises after the flop under 25% or over 150% of the pot (all-ins excluded). Unusual sizes can be right, but are worth a look.',
+      'Bets after the flop under 25% or over 150% of the pot, and raises under 2.5× the bet (a min-raise is 2×) or over 150% of the pot on top of it (all-ins excluded). Unusual sizes can be right, but are worth a look.',
   };
 
   function goToHand(handId) {
@@ -375,6 +383,8 @@ export function bindChartAndTable(hands, mountEl) {
       small3b: small3bMap,
       spr1: spr1Map,
       sizing: sizingMap,
+      bigthin: bigThinMap,
+      raisethin: raiseThinMap,
       checktp: checkTpMap,
       protect: protectMap,
       downgrade: downgradeMap,

@@ -11,6 +11,9 @@
 //   equity does.
 // - Small 3-bet: a re-raise to under 2.5 times the open.
 // - Call leaves SPR under 1: a flop or turn call after which less than a pot is left to bet.
+// - Big bet, thin hand: a river bet of 60% of the pot or more with second pair or worse.
+// - Raised a medium pair: a flop or turn raise of a small bet with second pair or worse.
+// - Sizing for raises is a multiple of the bet raised: under 2.5× is small.
 // - Sizing: a postflop bet or raise (not all-in) under 25% or over 150% of the pot.
 // - Small protection bet: a flop or turn bet of 25-50% of the pot with one pair, on a wet board
 //   (two-tone or connected), where draws get a cheap price. The note adds the SPR (stack-to-pot
@@ -65,6 +68,68 @@ export function isBigPotFold(hand, street, index) {
   const a = hand.streets[street][index];
   if (!a || a.player !== 'Hero' || a.action !== 'fold' || !(a.toCall > 0) || !hand.heroStartStack) return false;
   return investedBefore(hand, street, index) >= hand.heroStartStack / 3;
+}
+
+// A raise after the flop to under this many times the bet counts as small (a min-raise is 2×).
+export const SMALL_RAISE_RATIO = 2.5;
+
+// Big bet, thin hand: a river bet of 60% of the pot or more holding a weak pair (second pair or
+// worse, made with Hero's own cards). Worse hands mostly fold and better ones call, so the bet turns
+// a hand that could win at showdown into a bluff.
+export const BIG_THIN_BET_PCT = 60;
+function bigThinBetFlag(hand, flags) {
+  if (!hand.board.river) return;
+  const board = boardThrough(hand, 'river');
+  hand.streets.river.forEach((a, i) => {
+    if (a.player !== 'Hero' || a.action !== 'bet' || !(a.potBefore > 0)) return;
+    const pct = (100 * a.amount) / a.potBefore;
+    if (pct < BIG_THIN_BET_PCT || postflopCategory(hand.heroCards, board) !== 'weakPair') return;
+    flags.bigThinBets.push({ handId: hand.id, street: 'river', index: i, pct: Math.round(pct), allin: !!a.allin });
+  });
+}
+
+// Players still in the hand (not folded) just before the action at (street, index), Hero included.
+function playersIn(hand, street, index) {
+  const folded = new Set();
+  const seen = new Set();
+  for (const st of STREETS) {
+    const acts = st === street ? hand.streets[st].slice(0, index) : hand.streets[st];
+    acts.forEach(x => {
+      seen.add(x.player);
+      if (x.action === 'fold') folded.add(x.player);
+    });
+    if (st === street) break;
+  }
+  return [...seen].filter(p => !folded.has(p));
+}
+
+// Raised a medium pair: on the flop or turn, Hero raised a single small bet (under half the pot)
+// holding a weak pair. Calling keeps the bettor's bluffs in and the pot small; a raise folds out the
+// hands Hero beats and is called by the ones that beat Hero. The note adds players still to act.
+function thinRaiseFlag(hand, flags) {
+  ['flop', 'turn'].forEach(street => {
+    const acts = hand.streets[street];
+    acts.forEach((a, i) => {
+      if (a.player !== 'Hero' || a.action !== 'raise') return;
+      const before = acts.slice(0, i).filter(x => x.action === 'bet' || x.action === 'raise');
+      if (before.length !== 1 || before[0].action !== 'bet' || !(before[0].potBefore > 0)) return;
+      const bet = before[0];
+      const betPct = (100 * bet.amount) / bet.potBefore;
+      if (betPct >= 50) return;
+      if (postflopCategory(hand.heroCards, boardThrough(hand, street)) !== 'weakPair') return;
+      const betIdx = acts.indexOf(bet);
+      const actedSinceBet = new Set(acts.slice(betIdx, i).map(x => x.player));
+      const behind = playersIn(hand, street, i).filter(p => p !== 'Hero' && !actedSinceBet.has(p)).length;
+      flags.thinRaises.push({
+        handId: hand.id,
+        street,
+        index: i,
+        betPct: Math.round(betPct),
+        ratio: +(a.to / bet.amount).toFixed(1),
+        behind,
+      });
+    });
+  });
 }
 
 // A 3-bet smaller than this many times the open gives the opener a cheap call.
@@ -251,6 +316,8 @@ export function moreFlagsForHand(hand) {
     checkedTopPairs: [],
     smallThreeBets: [],
     lowSprCalls: [],
+    bigThinBets: [],
+    thinRaises: [],
   };
   if (!hand.heroCards || !hand.heroStartStack) return flags;
   const stack = hand.heroStartStack;
@@ -288,6 +355,8 @@ export function moreFlagsForHand(hand) {
   checkedTopPairFlag(hand, flags, stack);
   smallThreeBetFlag(hand, flags);
   lowSprCallFlag(hand, flags);
+  bigThinBetFlag(hand, flags);
+  thinRaiseFlag(hand, flags);
 
   STREETS.forEach(street => {
     const acts = hand.streets[street];
@@ -330,9 +399,31 @@ export function moreFlagsForHand(hand) {
         }
       }
 
-      // Unusual bet sizes after the flop.
-      if (street !== 'preflop' && (a.action === 'bet' || a.action === 'raise') && !a.allin && a.potBefore > 0) {
-        const size = a.action === 'bet' ? a.amount : a.raiseBy;
+      // Unusual bet sizes after the flop. A raise is measured against the bet it raised (a min-raise
+      // is 2×), since that is how raises are sized; a raise under 2.5× is small.
+      if (street === 'preflop' || a.allin || !(a.potBefore > 0)) return;
+      if (a.action === 'raise') {
+        const facing = [...acts.slice(0, i)].reverse().find(x => x.action === 'bet' || x.action === 'raise');
+        const facingSize = facing && (facing.action === 'bet' ? facing.amount : facing.to);
+        if (!(facingSize > 0)) return;
+        const ratio = a.to / facingSize;
+        const pct = (100 * a.raiseBy) / a.potBefore;
+        if (ratio < SMALL_RAISE_RATIO || pct > 150) {
+          flags.sizing.push({
+            handId: hand.id,
+            street,
+            index: i,
+            size: a.raiseBy,
+            pct: Math.round(pct),
+            ratio: +ratio.toFixed(1),
+            minRaise: ratio <= 2.05,
+            kind: ratio < SMALL_RAISE_RATIO ? 'small' : 'large',
+          });
+        }
+        return;
+      }
+      if (a.action === 'bet') {
+        const size = a.amount;
         const pct = (100 * size) / a.potBefore;
         if (pct < 25 || pct > 150) {
           flags.sizing.push({
@@ -362,6 +453,8 @@ export function moreFlags(hands) {
     checkedTopPairs: [],
     smallThreeBets: [],
     lowSprCalls: [],
+    bigThinBets: [],
+    thinRaises: [],
   };
   hands.forEach(h => {
     const f = moreFlagsForHand(h);

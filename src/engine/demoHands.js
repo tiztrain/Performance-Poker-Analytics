@@ -121,7 +121,8 @@ function postflopStrength(cards, board) {
 // bet with a weak pair or high card "to see it", the kind of call the weak-call flag finds;
 // stubborn (Hero only): the chance of calling a 3-bet with an often-dominated offsuit hand (A9o,
 // KTo and worse), the fold-to-3-bet leak; mini3b (Hero only): the chance a 3-bet is only about
-// twice the open, the small 3-bet leak.
+// twice the open, the small 3-bet leak; overplay (Hero only): the chance of betting a medium hand big
+// on the river, or min-raising a small flop or turn bet with one, the opposite of the passive leaks.
 const STYLES = {
   nit: { open: 0.13, limp: 0, threeBet: 0.035, call: 0.06, cbet: 0.55, fold: 0.6, aggr: 0.35, bluff: 0.04, sticky: 0 },
   solid: { open: 0.21, limp: 0, threeBet: 0.07, call: 0.1, cbet: 0.65, fold: 0.48, aggr: 0.5, bluff: 0.1, sticky: 0 },
@@ -162,6 +163,7 @@ const HERO_STYLE = {
   curious: 0.5,
   stubborn: 0.5,
   mini3b: 0.3,
+  overplay: 0.3,
 };
 
 // ---------- Tournaments ----------
@@ -586,6 +588,12 @@ function decidePostflop(p, ctx) {
   const s = postflopStrength(p.cards, board) + (rand() - 0.5) * 0.08;
   const multiway = opponents > 1 ? 0.6 : 1;
   const sizing = (lo, hi) => Math.max(bb, Math.round((pot * (lo + rand() * (hi - lo))) / 5) * 5);
+  const medium = s >= 0.3 && s < 0.5;
+  if (st.overplay && medium && rand() < st.overplay) {
+    if (toCall === 0 && streetName === 'river') return { type: 'raise', to: sizing(0.65, 0.9) };
+    if (toCall > 0 && streetName !== 'river' && ctx.raises === 1 && toCall < 0.5 * (pot - toCall))
+      return { type: 'raise', to: currentBet * 2 };
+  }
   if (toCall === 0) {
     let bet;
     if (s >= 0.7) bet = 0.55 + 0.35 * st.aggr;

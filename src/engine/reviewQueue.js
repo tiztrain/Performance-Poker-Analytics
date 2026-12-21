@@ -193,6 +193,7 @@ export function reasonsForHand(hand, raw, extras = {}) {
     .forEach(f =>
       reasons.push({
         type: 'protection',
+        index: f.index,
         street: f.street,
         label: `Bet only ${f.pct}% of the pot on the ${f.street} with one pair on a wet board`,
         stake: (heroAction(hand, f.street, ['bet', 'raise']) || {}).potBefore / bb || 0,
@@ -221,13 +222,43 @@ export function reasonsForHand(hand, raw, extras = {}) {
         weight: 0.5,
       }),
     );
+  (raw.bigThinBets || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'bigThinBet',
+        index: f.index,
+        street: 'river',
+        label: `Bet ${f.pct}% of the pot on the river with second pair or worse`,
+        stake: (hand.streets.river[f.index].amount || 0) / bb,
+        weight: 1,
+      }),
+    );
+  (raw.thinRaises || [])
+    .filter(f => f.handId === hand.id)
+    .forEach(f =>
+      reasons.push({
+        type: 'thinRaise',
+        index: f.index,
+        street: f.street,
+        label: `Raised a small ${f.street} bet with second pair or worse`,
+        stake: (hand.streets[f.street][f.index].to || 0) / bb,
+        weight: 0.5,
+      }),
+    );
   (raw.sizing || [])
     .filter(f => f.handId === hand.id)
     .forEach(f =>
       reasons.push({
         type: 'sizing',
+        index: f.index,
         street: f.street,
-        label: `${f.kind === 'small' ? 'Very small' : 'Very large'} ${f.street} bet: ${f.pct}% of the pot`,
+        label:
+          f.ratio !== undefined
+            ? f.minRaise
+              ? `Min-raised on the ${f.street} (2× the bet)`
+              : `${f.kind === 'small' ? 'Small' : 'Very large'} ${f.street} raise: ${f.ratio}× the bet`
+            : `${f.kind === 'small' ? 'Very small' : 'Very large'} ${f.street} bet: ${f.pct}% of the pot`,
         stake: f.size / bb,
         weight: 0.2,
       }),
@@ -306,6 +337,8 @@ export function drillDecision(hand, reasons) {
     'cheapFold',
     'missedValue',
     'riverDowngrade',
+    'bigThinBet',
+    'thinRaise',
     'checkedTopPair',
     'thinValue',
     'protection',
@@ -328,6 +361,8 @@ export function drillDecision(hand, reasons) {
     action = heroAction(hand, street, ['call']);
   else if (reason.type === 'cheapFold' || reason.type === 'committedFold' || reason.type === 'raiseFold')
     action = heroAction(hand, street, ['fold']);
+  else if (reason.type === 'thinRaise') action = heroAction(hand, street, ['raise']);
+  else if (reason.type === 'bigThinBet') action = heroAction(hand, street, ['bet']);
   else if (
     [
       'missedValue',
@@ -343,6 +378,9 @@ export function drillDecision(hand, reasons) {
     action = heroAction(hand, street, ['check', 'bet', 'raise']);
   else action = heroAction(hand, street, ['fold', 'call', 'raise', 'bet', 'check']);
   if (!action) return null;
+  // A reason that names its action (index) points the drill there, e.g. the raise of a check-raise.
+  const named = Number.isInteger(reason.index) ? hand.streets[street][reason.index] : null;
+  if (named && named.player === 'Hero') action = named;
   const index = hand.streets[street].indexOf(action);
   if (reason.type === 'pushFold') {
     const kind = reason.spotKind;
