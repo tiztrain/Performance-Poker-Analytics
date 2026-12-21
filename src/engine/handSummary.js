@@ -247,6 +247,17 @@ export function flagReasonsForHand(raw, handId) {
         `Called on the ${f.street}, leaving an SPR of ${f.spr}` + (f.foldedLater ? ', then folded later.' : '.'),
       ),
     );
+  (raw.bigThinBets || [])
+    .filter(f => f.handId === handId)
+    .forEach(f => reasons.push(`Bet ${f.pct}% of the pot on the river with second pair or worse.`));
+  (raw.thinRaises || [])
+    .filter(f => f.handId === handId)
+    .forEach(f =>
+      reasons.push(
+        `Raised a ${f.betPct}% pot bet on the ${f.street} with second pair or worse` +
+          (f.behind > 0 ? ` (${f.behind} still to act behind).` : '.'),
+      ),
+    );
   (raw.checkedTopPairs || [])
     .filter(f => f.handId === handId)
     .forEach(f =>

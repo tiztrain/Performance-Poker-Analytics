@@ -363,20 +363,60 @@ export function handFlags(hand) {
     ),
   );
   raw.sizing.forEach(f =>
+    f.ratio !== undefined
+      ? add(
+          'sizing',
+          f,
+          f.minRaise ? 'min-raise' : 'raise ' + f.ratio + '×',
+          'info',
+          (f.minRaise ? 'You min-raised (2× the bet) ' : 'You raised to ' + f.ratio + '× the bet ') +
+            STREET_WORD[f.street] +
+            (f.kind === 'small'
+              ? '. That gives the bettor about 3-to-1 or better to call, so every draw continues. A raise of about 3× the bet is usual, if raising at all.'
+              : ', an unusually large raise (' + f.pct + '% of the pot on top of the bet). Was it on purpose?'),
+        )
+      : add(
+          'sizing',
+          f,
+          'sizing ' + f.pct + '%',
+          'info',
+          'You bet ' +
+            f.pct +
+            '% of the pot ' +
+            STREET_WORD[f.street] +
+            ', an unusually ' +
+            (f.kind === 'small' ? 'small' : 'large') +
+            ' size. Was it on purpose?',
+        ),
+  );
+  (raw.bigThinBets || []).forEach(f =>
     add(
-      'sizing',
+      'bigthin',
       f,
-      'sizing ' + f.pct + '%',
-      'info',
-      'You ' +
-        (hand.streets[f.street][f.index] && hand.streets[f.street][f.index].action === 'raise' ? 'raised' : 'bet') +
-        ' ' +
+      'big bet, thin hand',
+      'flag',
+      'You bet ' +
         f.pct +
         '% of the pot ' +
         STREET_WORD[f.street] +
-        ', an unusually ' +
-        (f.kind === 'small' ? 'small' : 'large') +
-        ' size. Was it on purpose?',
+        ' with second pair or worse. Which worse hands call that? Weaker pairs and missed draws mostly fold, and better hands call, so the bet turns a hand that could win at showdown into a bluff. Checking, or a bet of about 25–33% if weaker pairs will call, is usually better.',
+    ),
+  );
+  (raw.thinRaises || []).forEach(f =>
+    add(
+      'raisethin',
+      f,
+      'raised a medium pair',
+      'flag',
+      'You raised a ' +
+        f.betPct +
+        '% pot bet ' +
+        STREET_WORD[f.street] +
+        ' with second pair or worse' +
+        (f.behind > 0
+          ? ', with ' + (f.behind === 1 ? 'a player' : f.behind + ' players') + ' still to act behind you'
+          : '') +
+        '. A raise folds out the bluffs and weak draws you beat and gets called by the hands that beat you or have good draws. Calling keeps their bluffs in and the pot small. Was calling better?',
     ),
   );
 

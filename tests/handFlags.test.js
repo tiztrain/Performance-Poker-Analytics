@@ -9,6 +9,8 @@ import { WET_BOARD } from './fixtures/wetBoardHand.js';
 import { RIVER_SHOVE } from './fixtures/riverShoveHand.js';
 import { FLOP_CHECK } from './fixtures/flopCheckHand.js';
 import { SMALL_THREE_BET } from './fixtures/smallThreeBetHand.js';
+import { THIN_RIVER_BET } from './fixtures/thinRiverBetHand.js';
+import { reasonsForHand, drillDecision } from '../src/engine/reviewQueue.js';
 import { setEquityEstimator } from '../src/engine/actionEstimate.js';
 
 // Sample hand 2 with Hero's river bet shrunk to 200 into a pot of about 2,700 (7%): a sizing flag.
@@ -43,6 +45,8 @@ const EXPECTED_ACTION = {
   committed: ['fold'],
   small3b: ['raise'],
   spr1: ['call'],
+  bigthin: ['bet'],
+  raisethin: ['raise'],
   sizing: ['bet', 'raise'],
   protect: ['bet', 'raise'],
   checktp: ['check'],
@@ -132,6 +136,40 @@ describe('handFlags', () => {
     it('leaves a 3-bet of about three times the open alone', () => {
       const normal = parseAll(SMALL_THREE_BET.replace('Hero: raises 300 to 800', 'Hero: raises 1,300 to 1,500'))[0];
       expect(handFlags(normal).find(x => x.key === 'small3b')).toBeUndefined();
+    });
+  });
+
+  describe('second pair: a turn min-raise, then a big river bet', () => {
+    const hand = parseAll(THIN_RIVER_BET)[0];
+    const flags = handFlags(hand);
+
+    it('flags the big river bet with a thin hand', () => {
+      const f = flags.find(x => x.key === 'bigthin');
+      expect(f).toMatchObject({ street: 'river', index: 0, label: 'big bet, thin hand' });
+      expect(f.why).toContain('You bet 74% of the pot on the river with second pair or worse');
+    });
+
+    it('flags raising the small stab, with the player still to act', () => {
+      const f = flags.find(x => x.key === 'raisethin');
+      expect(f).toMatchObject({ street: 'turn', label: 'raised a medium pair' });
+      expect(hand.streets.turn[f.index]).toMatchObject({ player: 'Hero', action: 'raise' });
+      expect(f.why).toContain('a player still to act behind you');
+    });
+
+    it('describes the raise size as a multiple of the bet', () => {
+      const f = flags.find(x => x.key === 'sizing');
+      expect(f).toMatchObject({ street: 'turn', label: 'min-raise' });
+      expect(f.why).toContain('You min-raised (2× the bet) on the turn');
+      expect(f.why).not.toContain('% of the pot');
+    });
+
+    it('drills the raise, not the check before it', () => {
+      const raw = computeStats([hand]).raw;
+      const reasons = reasonsForHand(hand, raw).filter(r => r.type === 'thinRaise');
+      expect(drillDecision(hand, reasons)).toMatchObject({
+        street: 'turn',
+        index: hand.streets.turn.indexOf(hand.streets.turn.find(a => a.player === 'Hero' && a.action === 'raise')),
+      });
     });
   });
 

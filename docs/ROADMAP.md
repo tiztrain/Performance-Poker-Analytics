@@ -462,3 +462,15 @@ Choices made while building without the owner present. Each can be changed; say 
     smaller of Hero's and the bettor's stacks is less than the pot. Weight 1 in the review queue when Hero folded later
     in the hand (call-then-fold), 0.5 otherwise. It fires whether or not the call was right, as a prompt to decide
     all-in or fold on that street. On the demo: 26.
+- **Thin hands played big (from a reviewed J9s hand: turn min-raise, 75% river bet with second pair, #312054500054):**
+  - _Big bet, thin hand._ A river bet (not a raise) of 60% of the pot or more when Hero's hand is a weak pair (second
+    pair or worse, made with Hero's own cards). Air is left out, since betting it is a bluff on purpose.
+  - _Raised a medium pair._ A flop or turn raise of a single bet under half the pot, with a weak pair. The note adds how
+    many players are still to act behind. Top pair and better aren't included.
+  - _Raise sizes as multiples._ A postflop raise is now flagged as unusual when it is under 2.5× the bet (a min-raise
+    is 2×) or adds over 150% of the pot, and is described that way ("min-raise", "raise 2.3×") instead of as a
+    percentage of the pot. Bets keep the 25–150% rule.
+  - _Drills point at the exact action._ Reasons for sizing, small bets, big thin bets and thin raises carry the action
+    they flag, so a drill on a check-raise stops at the raise, not the check.
+  - _Demo data._ The demo Hero now overplays medium hands 30% of the time (a big river bet, or a min-raise of a small
+    flop or turn bet), so both flags show in the demo (8 and 2).
