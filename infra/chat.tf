@@ -114,7 +114,7 @@ resource "aws_lambda_function" "chat" {
   count            = local.chat
   function_name    = "${var.project_name}-chat"
   role             = aws_iam_role.chat[0].arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "index.handler"
   filename         = "${path.module}/build/chat-lambda.zip"
   source_code_hash = filebase64sha256("${path.module}/build/chat-lambda.zip")

@@ -88,7 +88,7 @@ resource "aws_lambda_function" "sync" {
   count            = local.history
   function_name    = "${var.project_name}-sync"
   role             = aws_iam_role.sync[0].arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "index.handler"
   filename         = "${path.module}/build/sync-lambda.zip"
   source_code_hash = filebase64sha256("${path.module}/build/sync-lambda.zip")

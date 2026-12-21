@@ -18,7 +18,7 @@ async function bundle(entry) {
     entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     format: 'esm',
     external: ['@aws-sdk/*'],
     write: false,
