@@ -35,8 +35,9 @@ or changes the infrastructure itself.
 ### Signing in to AWS before running Terraform
 
 The owner signs in as the IAM user (Identity and Access Management: a login inside the AWS account, safer for everyday
-use than the root email login) with `aws login`, which opens the browser and gives a temporary login. The pinned AWS
-provider (5.x) can't read that kind of login yet, so hand it over in the same PowerShell window before Terraform:
+use than the root email login) with `aws login`, which opens the browser and gives a temporary login. The AWS provider
+couldn't read that kind of login in 5.x; 6.x may, but handing it over always works, so do it in the same PowerShell
+window before Terraform:
 
 ```powershell
 aws login
@@ -197,6 +198,32 @@ perform sts:AssumeRoleWithWebIdentity` in the deploy workflow.
 - `terraform fmt` and `terraform validate` pass against the pinned provider, but the
   config hasn't been `plan`ned against a real account from the sandbox it was written
   in. Review `terraform plan` before every `apply`.
+
+## Lambda runtime upgrades
+
+AWS retires each Node.js version on Lambda (the runtime: the Node.js that runs the function) a month after Node.js
+itself reaches end of life, and emails a reminder months ahead. Node.js 22 support ends on 30 May 2027, so the Lambda
+functions (`poker-hand-review-sync`, and the chat's when `enable_chat` is on) moved to `nodejs24.x` in December 2026.
+That needed AWS provider 6.21 or later, the first to accept `nodejs24.x`, so the provider moved from 5.x to 6.x (a major
+version, which can change how resources are read). `terraform validate` passes with 6.75; the first `plan` on the real
+account is the check that nothing else changes. To roll it out (pause OneDrive first):
+
+```powershell
+git pull
+npm run build:lambdas
+cd infra
+terraform init -upgrade
+aws login
+aws configure export-credentials --format powershell | Invoke-Expression
+terraform plan
+terraform apply
+```
+
+`init -upgrade` downloads the new provider. The plan should show the function(s) changing in place (`~`, "update
+in-place") with `runtime` going from `nodejs22.x` to `nodejs24.x`, plus possibly small attribute changes from the new
+provider. Stop if it shows anything to destroy or replace (`-` or `-/+`). Afterwards, in the AWS console's Health
+Dashboard, the notice should clear once no function uses Node.js 22. The next one, Node.js 24, reaches end of life in
+April 2028.
 
 ## Tearing it down
 

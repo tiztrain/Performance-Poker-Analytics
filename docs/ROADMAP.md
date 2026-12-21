@@ -478,3 +478,7 @@ Choices made while building without the owner present. Each can be changed; say 
   3-bet" flag now needs a real price: a re-raise of at least 2.5× the raise before it, or a call needing over 25%
   equity. Against a min-3-bet (about 6-to-1) even an often-dominated hand has enough equity, especially in position.
   When there is no earlier raise to compare (a limp, then a raise and a re-raise), only the hand decides, as before.
+- **Lambda runtime Node.js 24 (from AWS's Node.js 22 end-of-support notice, December 2026):** both Lambda functions
+  move to `nodejs24.x` and the esbuild bundles target `node24`. This needs AWS provider 6.21 or later, so the provider
+  constraint goes from `~> 5.0` to `~> 6.21` (locked at 6.75.0). `terraform validate` passes; the owner runs `init
+-upgrade`, `plan` and `apply` (see `infra/README.md`, "Lambda runtime upgrades").
