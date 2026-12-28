@@ -60,6 +60,17 @@ export function buildTokenRequestBody({ clientId, code, redirectUri, verifier })
   }).toString();
 }
 
+// Swaps a refresh token for new ID and access tokens, so a login outlasts the 1-hour
+// tokens without sending the user back to the login page. A public client (no secret)
+// sends only its client ID; Cognito keeps the same refresh token, so none comes back.
+export function buildRefreshRequestBody({ clientId, refreshToken }) {
+  return new URLSearchParams({
+    grant_type: 'refresh_token',
+    client_id: clientId,
+    refresh_token: refreshToken,
+  }).toString();
+}
+
 export function buildLogoutUrl({ domain, clientId, logoutUri }) {
   const params = new URLSearchParams({ client_id: clientId, logout_uri: logoutUri });
   return `https://${domain}/logout?${params}`;

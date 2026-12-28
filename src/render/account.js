@@ -13,7 +13,7 @@ export function renderAccount(el, { user, error, onLogin, onSignup, onLogout }) 
   const errorHtml = error ? `<div class="account-error">${escapeHtml(error)}</div>` : '';
   if (user) {
     el.innerHTML = `
-      <span class="account-email" title="Signed in">${escapeHtml(user.email)}</span>
+      <span class="account-email" title="Signed in as ${escapeHtml(user.email)}">${escapeHtml(user.email || 'Signed in')}</span>
       <button class="account-btn" data-action="logout">Sign out</button>${errorHtml}`;
   } else {
     el.innerHTML = `
