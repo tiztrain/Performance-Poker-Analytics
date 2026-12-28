@@ -75,7 +75,7 @@ export function createTrendsController(allHands, { quality, allIns }) {
   function qualityPanel(mount) {
     const mistakes = quality.mistakes();
     const intro =
-      'Big blinds lost to mistakes per 100 hands (the same estimate as the Play quality tab). <b>Lower is better.</b> ' +
+      'Estimated mistake cost: big blinds lost to mistakes per 100 hands (the same figure as the Play quality tab). <b>Lower is better.</b> ' +
       'Dots are single tournaments, which are noisy; the line pools your last ' +
       ROLLING_TOURNAMENTS +
       ' tournaments.';
