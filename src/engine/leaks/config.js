@@ -13,4 +13,11 @@ export const LEAK_CONFIG = {
   weights: { unproven: 0.25, possible: 0.6, likely: 1.0 },
   // The number of top leaks shown as priorities.
   maxPriorities: 3,
+  // Fixed: was Possible or Likely in the hands before the recent window, and the recent window has
+  // at least this many spots with an average of break-even or better.
+  fixedMinRecentSpots: 10,
+  // Trend: compare cost per 100 hands in the recent window with the hands before it. Needs this
+  // many spots in each, and a change of more than this share of the earlier figure.
+  trendMinSpots: 10,
+  trendChange: 0.25,
 };

@@ -238,7 +238,8 @@ section 10 gives the build order. Logic lives in `src/engine/leaks/`.
 Step 2 (saved hands) was already built. Step 4: detector interface (one file per detector in
 `engine/leaks/detectors/`), `weakCallOutsideBb`, `smallPairContinue`, and a plain **Leaks** tab under Study. Step 5:
 luck adjustment (`engine/leaks/luck.js`), confidence (`confidence.js`), ranking (`leaks.js`), thresholds in
-`config.js`.
+`config.js`. Step 6: the other four measured detectors, the two c-bet frequency detectors, trend and the Fixed
+list.
 
 **Backlog:** export of saved hands.
 
@@ -533,3 +534,12 @@ Choices made while building without the owner present. Each can be changed; say 
   board's own on the river, so a straight on the board that Hero's cards don't improve still counts. Once such a hand
   is made, later streets of that hand aren't checked. The Leaks table's last column is now "Cost per 100 hands",
   with losses negative.
+- **Leak tracker step 6 (remaining detectors, trend, Fixed):** "top pair" and "one pair" mean Hero's best hand is
+  exactly one pair: two pair or better is left out of `topPairCallRaise`, `topPairCallBigBet` and `onePairReraise`,
+  and a pair only on the board doesn't count. One pair includes pocket pairs (over- or underpairs). In
+  `topPairCallBigBet` the bet's size is measured against the pot before that bet. "No pair" for c-bets means neither
+  hole card pairs the flop and no pocket pair; a paired flop still counts as no pair. Frequency detectors have a
+  `measure(hands)` function instead of `find(hand)`. C-bet with no pair has no target yet, so it shows the rates
+  only; overall c-bet uses the format's c-bet target (none in the blended view). Trend compares cost per 100 hands
+  in the recent window with the hands before it, so it needs a window smaller than all hands. "Was Possible or
+  Likely before" uses the same 20-spot minimum, so a leak needs 20 spots before the window to be called Fixed.

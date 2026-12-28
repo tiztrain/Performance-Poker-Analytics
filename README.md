@@ -128,7 +128,12 @@ infrastructure-as-code for hosting.
   after 1 day when you don't.
 - **Leaks (Study > Leaks):** looks across every saved hand of one format for common
   mistakes, each found by its own rule: calling a raise with a weak hand outside the big
-  blind, and continuing against a bet with 22-66 as an underpair. For each it lists the
+  blind or a low offsuit hand in it, continuing against a bet with 22-66 as an underpair,
+  calling a raise or a big bet with top pair, and re-raising with one pair. Each leak also
+  shows a trend (Improving, Getting worse or No clear change, comparing your recent hands
+  with the ones before), and a leak that lost before but breaks even recently moves to a
+  **Fixed** list. C-bet frequencies (overall against your target, and when the flop
+  misses you, by position) are listed apart as "cost not measurable". For each it lists the
   spots, how many won and lost, and the **Measured cost vs folding**: what you got back
   at the end of the hand minus what you put in from that decision on, so chips already
   in the pot don't count against the decision. **See the hands** opens them in the usual
