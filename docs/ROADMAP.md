@@ -228,6 +228,17 @@ distracted, played late, alcohol, multiple games at once, plus your own. Below, 
 play quality (bb lost to mistakes per 100 hands), all-in luck, and key stats for one format at a time, split by play
 rating or by a tag (with / without).
 
+### 5.18 Leak tracker
+
+A Leaks page that looks across all saved hands and ranks what to work on, by measured cost from each decision onward.
+The full spec, with the owner's decisions of 28 Dec 2026, is in [`LEAK_TRACKER_SPEC.md`](LEAK_TRACKER_SPEC.md); its
+section 10 gives the build order. Logic lives in `src/engine/leaks/`.
+
+**Done:** step 1 (c-bet and 3-bet chance counts, #50 and #51), step 3 (cost of a decision, `engine/leaks/cost.js`).
+Step 2 (saved hands) was already built.
+
+**Backlog:** export of saved hands.
+
 ## 6. Build order
 
 Done: login and account creation (PR #3), Copy for Claude (#5), collapsible load panel (#6), hand-reading quiz (#7),
@@ -237,7 +248,8 @@ cloud history (#18), redesign (#19), range views (#20), trends (#21), ICM (#22),
 
 Remaining, in order:
 
-1. Opponent database (5.10): optional and not built, by the owner's choice; it would come last.
+1. Leak tracker (5.18), steps 4 to 7 of its spec.
+2. Opponent database (5.10): optional and not built, by the owner's choice; it would come last.
 
 ## 7. Working agreement
 
@@ -496,3 +508,8 @@ Choices made while building without the owner present. Each can be changed; say 
   posted counts toward the call; and a c-bet chance needs Hero to act on the flop. One deliberate difference: the spec
   would count an all-in open smaller than Hero's stack as a 3-bet chance, but the app keeps leaving it out, because
   the opener can't respond to a re-raise, so it isn't the decision the 3-bet stat measures.
+  Owner's decision (28 Dec 2026): keep it that way, and the spec's 3-bet reference figure is now 9.8% (195/1988).
+- **Leak tracker cost (step 3):** "Measured cost vs folding" is bb collected minus bb put in from the decision onward.
+  Chips handed back as an uncalled bet always come off the "put in from here" figure, since they belong to Hero's last
+  bet or raise, which can't come before the decision. The Play quality figure is now labelled "Estimated mistake cost"
+  so the two aren't confused.

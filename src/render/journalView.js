@@ -162,8 +162,8 @@ export function createJournalController(allHands, { quality, allIns }) {
       }
     }
     return (
-      '<div class="panel"><h2>How you felt you played vs play quality</h2><div class="quiz-intro">Play quality is the ' +
-      'estimated big blinds lost to mistakes per 100 hands (lower is better), pooled over the days with each rating.' +
+      '<div class="panel"><h2>How you felt you played vs play quality</h2><div class="quiz-intro">Play quality, the ' +
+      'Estimated mistake cost, is the big blinds lost to mistakes per 100 hands (lower is better), pooled over the days with each rating.' +
       '</div>' +
       (working
         ? '<div data-journal-quality>' +

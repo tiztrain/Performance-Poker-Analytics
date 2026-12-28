@@ -108,7 +108,7 @@ export function createQualityController(allHands) {
     return (
       '<div class="quiz-scores"><div><b>' +
       fmt(s.bbPer100) +
-      '</b><span>bb lost to mistakes per 100 hands' +
+      '</b><span>Estimated mistake cost: bb per 100 hands' +
       (title ? ' · ' + title : '') +
       '</span></div><div><b>' +
       fmt(s.stackPctPer100) +
