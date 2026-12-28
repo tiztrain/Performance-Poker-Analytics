@@ -239,7 +239,7 @@ Step 2 (saved hands) was already built. Step 4: detector interface (one file per
 `engine/leaks/detectors/`), `weakCallOutsideBb`, `smallPairContinue`, and a plain **Leaks** tab under Study. Step 5:
 luck adjustment (`engine/leaks/luck.js`), confidence (`confidence.js`), ranking (`leaks.js`), thresholds in
 `config.js`. Step 6: the other four measured detectors, the two c-bet frequency detectors, trend and the Fixed
-list.
+list. Step 7: focus on up to two pinned leaks (`engine/leaks/focus.js`), and page polish. All seven steps are done.
 
 **Backlog:** export of saved hands.
 
@@ -543,3 +543,9 @@ Choices made while building without the owner present. Each can be changed; say 
   only; overall c-bet uses the format's c-bet target (none in the blended view). Trend compares cost per 100 hands
   in the recent window with the hands before it, so it needs a window smaller than all hands. "Was Possible or
   Likely before" uses the same 20-spot minimum, so a leak needs 20 spots before the window to be called Fixed.
+- **Leak tracker focus (step 7):** every measured detector now has a `chance(hand)`: the first time the spot came up
+  in the hand, whatever Hero did. A hand "followed the plan" when the detector finds no mistake anywhere in it.
+  "After each upload" is read as the latest day of play (by tournament start), so it works whether a day's hands came
+  in one file or several and on any device; the panel also shows the count since the leak was picked (from that
+  local date). Pins (`leakFocus.v1`) sync with the usual three-way merge. Polish: "1 spot" not "1 spots", shorter
+  trend text.

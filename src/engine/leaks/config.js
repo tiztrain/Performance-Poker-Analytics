@@ -13,6 +13,8 @@ export const LEAK_CONFIG = {
   weights: { unproven: 0.25, possible: 0.6, likely: 1.0 },
   // The number of top leaks shown as priorities.
   maxPriorities: 3,
+  // How many leaks the user can pin to focus on.
+  maxFocus: 2,
   // Fixed: was Possible or Likely in the hands before the recent window, and the recent window has
   // at least this many spots with an average of break-even or better.
   fixedMinRecentSpots: 10,

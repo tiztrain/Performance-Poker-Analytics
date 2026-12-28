@@ -133,7 +133,11 @@ infrastructure-as-code for hosting.
   shows a trend (Improving, Getting worse or No clear change, comparing your recent hands
   with the ones before), and a leak that lost before but breaks even recently moves to a
   **Fixed** list. C-bet frequencies (overall against your target, and when the flop
-  misses you, by position) are listed apart as "cost not measurable". For each it lists the
+  misses you, by position) are listed apart as "cost not measurable". **Focus on this**
+  pins up to two leaks; the Focus panel then shows, for your latest day of play and since
+  you picked them, how often the spot came up and how often you followed the plan
+  ("4 chances, followed the plan 3 times"). Pins are saved in the browser and synced when
+  signed in. For each it lists the
   spots, how many won and lost, and the **Measured cost vs folding**: what you got back
   at the end of the hand minus what you put in from that decision on, so chips already
   in the pot don't count against the decision. **See the hands** opens them in the usual
