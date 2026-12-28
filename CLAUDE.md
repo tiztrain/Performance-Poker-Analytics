@@ -82,7 +82,7 @@ Data flows one way:
   `main.js` can redraw whichever view is on screen. Amounts must be formatted through the helpers in
   `src/render/format.js` to respect that mode.
 - **`src/auth/`** handles optional login. `oauth.js` is pure (URL building, PKCE, JWT decoding) and is tested;
-  `session.js` does the redirects, `sessionStorage` and token request. Login is on only when `VITE_COGNITO_DOMAIN` and
+  `session.js` does the redirects, token storage (`localStorage`) and the token and refresh requests. Login is on only when `VITE_COGNITO_DOMAIN` and
   `VITE_COGNITO_CLIENT_ID` are set at build time, so the app must keep working with `authEnabled` false. Never decode a
   token to grant access in the browser: anything that trusts a token must verify its signature server-side.
 - **`backend/chat/`** is the AI chat's Lambda. `core.js` is pure (limits, budget, pricing, request building) and

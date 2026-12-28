@@ -259,8 +259,8 @@ saving hand histories to it is the next step on the roadmap.
 Hand histories are read locally in the page and are never uploaded. They are saved in
 this browser's IndexedDB (a database built into the browser, on this device only) so
 your history is there next time; **Clear saved history** deletes them. Other browser
-storage holds the login session in `sessionStorage` (cleared when the tab closes; a
-login lasts at most an hour) and your quiz answers and settings in `localStorage`
+storage holds the login session in `localStorage` (shared by your tabs; it renews itself
+while you use the site and ends when you sign out or after 30 days away) and your quiz answers and settings in `localStorage`
 until you press **Reset**. If the site has cloud history set up and you're signed in, your saved hands and settings
 are also stored in your account (a private folder in the app's AWS storage) so they're on
 every device. If you use **Discuss with Claude**, that hand's text (opponents anonymised) and your
@@ -315,7 +315,7 @@ src/
     (DOM string-building and event binding; results.js is the stateful orchestrator)
   auth/
     oauth.js       OAuth + PKCE helpers: login URLs, token request, JWT decoding - pure, tested
-    session.js     redirects to Cognito, token exchange, sessionStorage
+    session.js     redirects to Cognito, token exchange and refresh
   state.js         tiny shared UI state (display mode, current rerender fn)
   main.js          entry point - wires file input, demo-data button, unit toggle, analyze button
 ```

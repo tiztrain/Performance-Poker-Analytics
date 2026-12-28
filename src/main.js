@@ -4,7 +4,7 @@ import { createHistoryStore } from './render/historyStore.js';
 import { groupByTournament } from './engine/grouping.js';
 import { renderResults } from './render/results.js';
 import { displayMode, currentRerender, setDisplayMode } from './state.js';
-import { authEnabled, completeLoginIfRedirected, currentUser, login, logout, signup } from './auth/session.js';
+import { authEnabled, currentUser, login, logout, signup, startSession } from './auth/session.js';
 import { renderAccount } from './render/account.js';
 import { createCloudSync } from './render/cloudSync.js';
 import { createResultCache } from './render/resultCache.js';
@@ -22,8 +22,9 @@ async function showWorking(message) {
 async function initAccount() {
   if (!authEnabled) return;
   const el = document.getElementById('account');
-  const error = await completeLoginIfRedirected();
-  renderAccount(el, { user: currentUser(), error, onLogin: login, onSignup: signup, onLogout: logout });
+  const draw = error =>
+    renderAccount(el, { user: currentUser(), error, onLogin: login, onSignup: signup, onLogout: logout });
+  draw(await startSession({ onChange: () => draw(null) }));
   el.hidden = false;
 }
 const accountReady = initAccount();
