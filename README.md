@@ -132,8 +132,14 @@ infrastructure-as-code for hosting.
   spots, how many won and lost, and the **Measured cost vs folding**: what you got back
   at the end of the hand minus what you put in from that decision on, so chips already
   in the pot don't count against the decision. **See the hands** opens them in the usual
-  hand table, biggest loss first, with the wins too. The costs are not yet adjusted for
-  all-in luck, and "compared with folding" doesn't prove the play was best.
+  hand table, biggest loss first, with the wins too. Each leak shows an **Actual** and a
+  **Luck-adjusted** figure: when you were all-in before the river and every hand was shown,
+  the luck-adjusted one uses your equity share of the pot instead of what the runout gave
+  you. Each leak gets a confidence label from its average result and standard error
+  (Collecting under 20 spots, Not a leak, Unproven, Possible, Likely), and up to three are
+  shown first as **What to work on first**, ranked by luck-adjusted cost per 100 hands over
+  your recent hands (2,500 by default) times a confidence weight. "Compared with folding"
+  doesn't prove the play was best, and "Likely" isn't proof.
 - **Discuss with Claude (optional):** when the site is set up for it (see
   `infra/README.md`), a **Discuss with Claude** button next to every Copy for Claude
   button opens a chat about that hand inside the app. You need to be signed in; free

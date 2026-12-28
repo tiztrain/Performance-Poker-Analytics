@@ -1,17 +1,25 @@
 // ---------- Leaks tab ----------
-// A plain list of the leak tracker's measured detectors (engine/leaks) over every loaded hand of
-// one format: how many spots, how many won and lost, and the "Measured cost vs folding" in bb.
-// "See the hands" opens the hands behind a leak in the usual hand table, biggest loss first and
-// wins included. Costs are not yet adjusted for all-in luck; ranking and confidence come later.
-// Amounts are always in bb (big blinds), whatever the bb/chips toggle says, since a total across
-// hands at different blind levels only makes sense in bb.
+// The leak tracker (engine/leaks) over every loaded hand of one format: up to three priority
+// leaks at the top, ranked by recent luck-adjusted cost times confidence, then every leak in a
+// table with its Actual and Luck-adjusted "Measured cost vs folding" side by side. "See the hands"
+// opens the hands behind a leak in the usual hand table, biggest luck-adjusted loss first, wins
+// included. Amounts are always in bb (big blinds), whatever the bb/chips toggle says, since a
+// total across hands at different blind levels only makes sense in bb.
+//
+// All-in luck needs equity sums (engine/allInEv.js), so it is worked out once per visit, in
+// slices with a progress bar, only for hands that some detector picks out.
 
-import { findLeaks } from '../engine/leaks/leaks.js';
+import { DETECTORS, findLeaks } from '../engine/leaks/leaks.js';
+import { allInLuck } from '../engine/leaks/luck.js';
+import { CONFIDENCE_LABELS, CONFIDENCE_SHOWN_AS } from '../engine/leaks/confidence.js';
+import { LEAK_CONFIG } from '../engine/leaks/config.js';
 import { classifyFormat, FORMAT_ORDER } from '../engine/format.js';
 import { bindChartAndTable, chartAndTableSkeletonHtml } from './table.js';
+import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
 const signed = (x, digits = 1) => (x === null ? '–' : (x > 0 ? '+' : '') + x.toFixed(digits) + 'bb');
 const FORMAT_NAMES = { regular: 'Regular', turbo: 'Turbo', hyper: 'Hyper', satellite: 'Satellite' };
+const NO_LUCK = { chips: 0, adjusted: false };
 
 export function createLeaksController(allHands) {
   const byFormat = new Map(FORMAT_ORDER.map(f => [f, []]));
@@ -20,89 +28,195 @@ export function createLeaksController(allHands) {
   // Default to the format with the most hands: stats are never blended across formats unless
   // the user picks the labelled "All formats" view.
   let format = present.slice().sort((a, b) => byFormat.get(b).length - byFormat.get(a).length)[0] || 'all';
+  let recentHands = LEAK_CONFIG.recentHands;
   let openLeak = null;
+  let luckById = null; // hand ID -> all-in luck, once worked out
+  let working = false;
+  let liveMount = null;
   const cache = new Map();
 
-  function leaksFor(f) {
-    if (!cache.has(f)) cache.set(f, findLeaks(f === 'all' ? allHands : byFormat.get(f)));
-    return cache.get(f);
+  async function computeLuck() {
+    if (working) return;
+    working = true;
+    await afterPaint();
+    const measured = DETECTORS.filter(d => d.costType === 'measured');
+    const candidates = allHands.filter(h => measured.some(d => d.find(h)));
+    const map = new Map();
+    await sliced(
+      candidates,
+      h => map.set(h.id, allInLuck(h)),
+      n => updateLoading(liveMount, n, candidates.length),
+    );
+    luckById = map;
+    working = false;
+    if (liveMount) render(liveMount);
   }
 
-  function formatButtons() {
-    const btn = (f, label) =>
-      '<button class="filter-btn' +
-      (format === f ? ' active' : '') +
-      '" data-leak-format="' +
-      f +
-      '">' +
-      label +
-      '</button>';
+  function leaksFor() {
+    const key = format + ':' + recentHands;
+    if (!cache.has(key)) {
+      const hands = format === 'all' ? allHands : byFormat.get(format);
+      cache.set(key, findLeaks(hands, { recentHands, luck: h => luckById.get(h.id) || NO_LUCK }));
+    }
+    return cache.get(key);
+  }
+
+  function filterButtons() {
+    const btn = (attr, value, label, active) =>
+      '<button class="filter-btn' + (active ? ' active' : '') + '" ' + attr + '="' + value + '">' + label + '</button>';
     return (
       '<div class="filter-row">' +
-      present.map(f => btn(f, FORMAT_NAMES[f] + ' (' + byFormat.get(f).length + ')')).join('') +
-      (present.length > 1 ? btn('all', 'All formats (blended)') : '') +
+      present
+        .map(f => btn('data-leak-format', f, FORMAT_NAMES[f] + ' (' + byFormat.get(f).length + ')', format === f))
+        .join('') +
+      (present.length > 1 ? btn('data-leak-format', 'all', 'All formats (blended)', format === 'all') : '') +
+      '</div><div class="filter-row"><span class="quiz-intro" style="margin:0 6px 0 0;">Recent cost from the last</span>' +
+      LEAK_CONFIG.recentChoices
+        .map(n => btn('data-leak-recent', n, n.toLocaleString() + ' hands', recentHands === n))
+        .join('') +
+      btn('data-leak-recent', 0, 'All hands', recentHands === 0) +
       '</div>'
     );
   }
 
-  function listHtml(leaks, handCount) {
-    const rows = leaks
-      .map(
-        l =>
-          '<tr><td><b>' +
-          l.detector.title +
-          '</b></td><td class="mono">' +
-          l.n +
-          '</td><td class="mono">' +
-          l.wins +
-          ' / ' +
-          l.losses +
-          '</td><td class="mono">' +
-          signed(l.totalBB) +
-          '</td><td class="mono">' +
-          signed(l.meanBB, 2) +
-          '</td><td class="mono">' +
-          (l.costPer100 === null ? '–' : l.costPer100.toFixed(1)) +
-          '</td><td>' +
-          (l.n
-            ? '<button class="filter-btn' +
-              (openLeak === l.detector.id ? ' active' : '') +
-              '" data-leak-open="' +
-              l.detector.id +
-              '">See the hands</button>'
-            : '') +
-          '</td></tr>',
-      )
-      .join('');
+  function seeButton(l) {
+    return l.n
+      ? '<button class="filter-btn' +
+          (openLeak === l.detector.id ? ' active' : '') +
+          '" data-leak-open="' +
+          l.detector.id +
+          '">See the hands</button>'
+      : '';
+  }
+
+  function priorityCards(leaks) {
+    if (!leaks.priorities.length) {
+      return (
+        '<div class="panel"><h2>What to work on first</h2><div class="quiz-intro">No leak is losing over your ' +
+        'recent hands with enough spots to judge yet.</div></div>'
+      );
+    }
     return (
-      '<div class="table-scroll"><table class="hand-table"><thead><tr><th>Leak</th><th>Spots</th><th>Won / lost</th>' +
-      '<th>Measured cost vs folding</th><th>Per spot</th><th>bb lost per 100 hands (negative: won)</th><th></th></tr></thead><tbody>' +
-      rows +
-      '</tbody></table></div><div class="quiz-intro" style="margin-top:8px;">' +
-      handCount +
-      ' hands. Positive amounts made money compared with folding; negative ones lost it.</div>'
+      '<div class="panel"><h2>What to work on first</h2>' +
+      leaks.priorities
+        .map(
+          (l, i) =>
+            '<div class="quiz-intro" style="margin-bottom:14px;"><b>' +
+            (i + 1) +
+            '. ' +
+            l.detector.title +
+            '</b><br>Costing about ' +
+            l.recentCostPer100.toFixed(1) +
+            'bb per 100 hands over the last ' +
+            leaks.recentHands.toLocaleString() +
+            ' hands (luck-adjusted). ' +
+            CONFIDENCE_SHOWN_AS[l.confidence.level] +
+            ', ' +
+            l.n +
+            ' spots.<br><i>Fix:</i> ' +
+            l.detector.advice +
+            '<br>' +
+            seeButton(l) +
+            '</div>',
+        )
+        .join('') +
+      '<div class="caveat">Ranked by recent cost per 100 hands times confidence (low 0.25, medium 0.6, high 1). ' +
+      'Several leaks are tested at once, so some false alarms are expected: high confidence is not proof.</div></div>'
+    );
+  }
+
+  function tableHtml(title, rows, note) {
+    if (!rows.length) return '';
+    return (
+      '<div class="quiz-intro" style="margin-top:16px;"><b>' +
+      title +
+      '</b></div>' +
+      (note ? '<div class="quiz-intro">' + note + '</div>' : '') +
+      '<div class="table-scroll"><table class="hand-table"><thead><tr><th>Leak</th><th>Confidence</th><th>Spots</th>' +
+      '<th>Actual</th><th>Luck-adjusted</th><th>Per spot (± se)</th><th>bb lost per 100 hands</th><th></th></tr>' +
+      '</thead><tbody>' +
+      rows
+        .map(
+          l =>
+            '<tr' +
+            (l.confidence.level === 'unproven' || l.confidence.level === 'collecting' ? ' style="opacity:.6"' : '') +
+            '><td><b>' +
+            l.detector.title +
+            '</b></td><td>' +
+            CONFIDENCE_LABELS[l.confidence.level] +
+            '</td><td class="mono">' +
+            l.n +
+            '</td><td class="mono">' +
+            signed(l.actualBB) +
+            '</td><td class="mono">' +
+            signed(l.adjustedBB) +
+            '</td><td class="mono">' +
+            signed(l.confidence.mean, 2) +
+            (l.confidence.se === null ? '' : ' ± ' + l.confidence.se.toFixed(2)) +
+            '</td><td class="mono">' +
+            (l.costPer100 === null ? '–' : l.costPer100.toFixed(1)) +
+            '</td><td>' +
+            seeButton(l) +
+            '</td></tr>',
+        )
+        .join('') +
+      '</tbody></table></div>'
+    );
+  }
+
+  function allLeaksHtml(leaks, handCount) {
+    return (
+      '<div class="panel"><h2>Every leak</h2><div class="quiz-intro">Both figures are the <b>Measured cost vs ' +
+      'folding</b> over all ' +
+      handCount.toLocaleString() +
+      ' hands: what you got back at the end of the hand minus what you put in from that decision on. ' +
+      '<b>Luck-adjusted</b> replaces an all-in’s result with its expected value when every hand was shown; ' +
+      'confidence and ranking use it. Positive amounts made money compared with folding; in the last column a ' +
+      'negative figure means won.</div>' +
+      tableHtml('Priorities', leaks.priorities) +
+      tableHtml('Other losing spots', leaks.others, 'Losing overall, but not among the top three over recent hands.') +
+      tableHtml('Not a problem', leaks.notALeak, 'Break-even or better on average.') +
+      tableHtml(
+        'Collecting',
+        leaks.collecting,
+        'Not enough hands yet: fewer than ' + LEAK_CONFIG.minSpots + ' spots, so never ranked.',
+      ) +
+      '<div class="caveat">Compared with folding does not prove the play was best (raising might have been ' +
+      'better). A hand can show up under two leaks, so do not add the figures together. Amounts are in bb, with ' +
+      'no ICM (prize-money effects).</div></div>'
     );
   }
 
   function render(mount) {
+    liveMount = mount;
+    if (!luckById) {
+      mount.innerHTML = loadingPanelHtml('Leaks', 'Taking the luck out of all-ins…');
+      computeLuck();
+      return;
+    }
     const hands = format === 'all' ? allHands : byFormat.get(format);
-    const leaks = leaksFor(format);
+    const leaks = leaksFor();
     mount.innerHTML =
       '<div class="panel"><h2>Leaks</h2><div class="quiz-intro">Spots where a common mistake may be costing you, ' +
-      'across all your saved hands. Each figure is the <b>Measured cost vs folding</b>: what you got back at the end ' +
-      'of the hand minus what you put in from that decision on. <b>Not yet luck-adjusted:</b> all-in results are ' +
-      'still the actual ones. Compared with folding does not prove the play was best (raising might have been better). ' +
-      'A hand can show up under two leaks, so do not add the figures together. Amounts are in bb, with no ICM.' +
+      'across your saved hands.' +
       (format === 'all' ? ' <b>All formats are blended in this view.</b>' : '') +
       '</div>' +
-      formatButtons() +
-      listHtml(leaks, hands.length) +
-      '</div><div id="leak-hands"></div>';
+      filterButtons() +
+      '</div>' +
+      priorityCards(leaks) +
+      allLeaksHtml(leaks, hands.length) +
+      '<div id="leak-hands"></div>';
 
     mount.querySelectorAll('[data-leak-format]').forEach(b =>
       b.addEventListener('click', () => {
         format = b.dataset.leakFormat;
         openLeak = null;
+        render(mount);
+      }),
+    );
+    mount.querySelectorAll('[data-leak-recent]').forEach(b =>
+      b.addEventListener('click', () => {
+        recentHands = Number(b.dataset.leakRecent);
         render(mount);
       }),
     );
@@ -115,7 +229,7 @@ export function createLeaksController(allHands) {
       }),
     );
 
-    const leak = leaks.find(l => l.detector.id === openLeak);
+    const leak = leaks.all.find(l => l.detector.id === openLeak);
     if (!leak) return;
     const handsMount = mount.querySelector('#leak-hands');
     handsMount.innerHTML =
@@ -123,7 +237,7 @@ export function createLeaksController(allHands) {
       leak.detector.title +
       '</h2><div class="quiz-intro"><b>Fix:</b> ' +
       leak.detector.advice +
-      ' Biggest loss first; wins are listed too. Click a hand to open it.</div></div>' +
+      ' Biggest luck-adjusted loss first; wins are listed too. Click a hand to open it.</div></div>' +
       chartAndTableSkeletonHtml(false);
     const spotById = new Map(leak.spots.map(s => [s.handId, s]));
     bindChartAndTable(
@@ -134,13 +248,14 @@ export function createLeaksController(allHands) {
           const s = spotById.get(h.id);
           return (
             '<br><span class="tag ' +
-            (s.costBB >= 0 ? 'win' : 'lose') +
-            '" title="Measured cost vs folding, not yet luck-adjusted">' +
+            (s.adjustedBB >= 0 ? 'win' : 'lose') +
+            '" title="Measured cost vs folding">' +
             s.street +
             ' ' +
             s.action +
             ': ' +
-            signed(s.costBB, 2) +
+            signed(s.adjustedBB, 2) +
+            (s.luckAdjusted ? ' luck-adjusted, ' + signed(s.actualBB, 2) + ' actual' : '') +
             ' vs folding</span>'
           );
         },
