@@ -17,12 +17,13 @@ function madeStrongHand(heroCards, board) {
   return !boardOnly || compareEval(hero, boardOnly) > 0;
 }
 
-export default {
+const detector = {
   id: 'smallPairContinue',
   title: 'Continuing with a small underpair',
   costType: 'measured',
   advice: 'With 22-66 below the top board card and no set, fold to a bet unless the price is very good.',
-  find(hand) {
+  // The spot came up: Hero's first action facing a bet with the underpair, whatever it was.
+  chance(hand) {
     const cards = heroHoleCards(hand);
     if (!cards || !cards.pair || cards.high > 6) return null;
     for (const street of POSTFLOP_STREETS) {
@@ -36,13 +37,17 @@ export default {
       const acts = hand.streets[street];
       for (let index = 0; index < acts.length; index++) {
         const a = acts[index];
-        if (a.player !== 'Hero') continue;
-        if (a.action === 'fold') return null;
-        if ((a.action === 'call' || a.action === 'raise') && heroFacingBet(hand, street, index)) {
-          return { street, index };
-        }
+        if (a.player === 'Hero' && heroFacingBet(hand, street, index)) return { street, index };
       }
     }
     return null;
   },
+  find(hand) {
+    const spot = detector.chance(hand);
+    if (!spot) return null;
+    const a = hand.streets[spot.street][spot.index].action;
+    return a === 'call' || a === 'raise' ? spot : null;
+  },
 };
+
+export default detector;

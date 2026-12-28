@@ -15,6 +15,8 @@ import { CONFIDENCE_LABELS, CONFIDENCE_SHOWN_AS } from '../engine/leaks/confiden
 import { LEAK_CONFIG } from '../engine/leaks/config.js';
 import { classifyFormat, FORMAT_ORDER } from '../engine/format.js';
 import { createTargetStore, effectiveTargets } from '../engine/targets.js';
+import { createFocusStore, focusReport, handsSince, latestSession } from '../engine/leaks/focus.js';
+import { formatDateLabel } from '../engine/grouping.js';
 import { bindChartAndTable, chartAndTableSkeletonHtml } from './table.js';
 import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
@@ -22,7 +24,8 @@ const signed = (x, digits = 1) => (x === null ? '–' : (x > 0 ? '+' : '') + x.t
 const FORMAT_NAMES = { regular: 'Regular', turbo: 'Turbo', hyper: 'Hyper', satellite: 'Satellite' };
 const NO_LUCK = { chips: 0, adjusted: false };
 const TREND_WORDS = { improving: 'Improving', worse: 'Getting worse', noChange: 'No clear change' };
-const trendText = l => (l.trend ? TREND_WORDS[l.trend] : 'Too few spots to compare');
+const trendText = l => (l.trend ? TREND_WORDS[l.trend] : 'Too few to compare');
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 function browserStorage() {
   try {
@@ -32,6 +35,7 @@ function browserStorage() {
   }
 }
 const targetStore = createTargetStore(browserStorage());
+const focusStore = createFocusStore(browserStorage());
 
 export function createLeaksController(allHands) {
   const byFormat = new Map(FORMAT_ORDER.map(f => [f, []]));
@@ -95,13 +99,72 @@ export function createLeaksController(allHands) {
   }
 
   function seeButton(l) {
-    return l.n
+    const see = l.n
       ? '<button class="filter-btn' +
-          (openLeak === l.detector.id ? ' active' : '') +
-          '" data-leak-open="' +
-          l.detector.id +
-          '">See the hands</button>'
+        (openLeak === l.detector.id ? ' active' : '') +
+        '" data-leak-open="' +
+        l.detector.id +
+        '">See the hands</button>'
       : '';
+    return see + pinButton(l.detector.id);
+  }
+
+  // Pin a leak to the Focus panel (at most LEAK_CONFIG.maxFocus), or unpin it.
+  function pinButton(id) {
+    if (focusStore.isPinned(id))
+      return ' <button class="filter-btn active" data-leak-unpin="' + id + '">Unpin</button>';
+    if (!focusStore.canPin()) return '';
+    return ' <button class="filter-btn" data-leak-pin="' + id + '">Focus on this</button>';
+  }
+
+  // How the pinned leaks went in the latest session and since each was pinned.
+  function focusHtml(hands) {
+    const pins = focusStore.pins().filter(p => DETECTORS.some(d => d.id === p.id && d.costType === 'measured'));
+    if (!pins.length) {
+      return (
+        '<div class="panel"><h2>Focus</h2><div class="quiz-intro">Pick up to ' +
+        LEAK_CONFIG.maxFocus +
+        ' leaks to work on with <b>Focus on this</b>. After each session you load, this shows how often the spot ' +
+        'came up and how often you followed the plan.</div></div>'
+      );
+    }
+    const session = latestSession(hands);
+    const line = (label, r) =>
+      label +
+      ': ' +
+      (r.chances
+        ? plural(r.chances, 'chance') + ', followed the plan ' + plural(r.followed, 'time') + '.'
+        : 'the spot didn’t come up.');
+    return (
+      '<div class="panel"><h2>Focus</h2>' +
+      pins
+        .map(p => {
+          const d = DETECTORS.find(x => x.id === p.id);
+          const since = handsSince(hands, p.at);
+          return (
+            '<div class="quiz-intro" style="margin-bottom:12px;"><b>' +
+            d.title +
+            '</b> ' +
+            pinButton(d.id) +
+            '<br><i>Plan:</i> ' +
+            d.advice +
+            '<br>' +
+            line(
+              'Latest session' + (session.date ? ' (' + formatDateLabel(session.date) + ')' : ''),
+              focusReport(d, session.hands),
+            ) +
+            '<br>' +
+            line(
+              'Since you picked it (' + formatDateLabel(p.at.slice(0, 10).replace(/-/g, '/')) + ')',
+              focusReport(d, since),
+            ) +
+            '</div>'
+          );
+        })
+        .join('') +
+      '<div class="caveat">A chance is a hand where the spot came up; you followed the plan when the leak’s mistake ' +
+      'wasn’t made in that hand. The latest session is the last day you played (by tournament start).</div></div>'
+    );
   }
 
   function priorityCards(leaks) {
@@ -128,7 +191,9 @@ export function createLeaksController(allHands) {
             CONFIDENCE_SHOWN_AS[l.confidence.level] +
             ', ' +
             l.n +
-            ' spots. ' +
+            ' ' +
+            (l.n === 1 ? 'spot' : 'spots') +
+            '. ' +
             trendText(l) +
             '.<br><i>Fix:</i> ' +
             l.detector.advice +
@@ -267,6 +332,7 @@ export function createLeaksController(allHands) {
       '</div>' +
       filterButtons() +
       '</div>' +
+      focusHtml(hands) +
       priorityCards(leaks) +
       allLeaksHtml(leaks, hands.length) +
       frequencyHtml(leaks) +
@@ -282,6 +348,18 @@ export function createLeaksController(allHands) {
     mount.querySelectorAll('[data-leak-recent]').forEach(b =>
       b.addEventListener('click', () => {
         recentHands = Number(b.dataset.leakRecent);
+        render(mount);
+      }),
+    );
+    mount.querySelectorAll('[data-leak-pin]').forEach(b =>
+      b.addEventListener('click', () => {
+        focusStore.pin(b.dataset.leakPin);
+        render(mount);
+      }),
+    );
+    mount.querySelectorAll('[data-leak-unpin]').forEach(b =>
+      b.addEventListener('click', () => {
+        focusStore.unpin(b.dataset.leakUnpin);
         render(mount);
       }),
     );
