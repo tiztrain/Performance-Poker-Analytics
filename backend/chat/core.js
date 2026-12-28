@@ -33,6 +33,120 @@ export const SYSTEM_PROMPT = [
   'Only help with reviewing past hands. If asked for help with a hand that is still being played, decline.',
 ].join(' ');
 
+// The "Analyse biggest areas for improvement" button: Claude reads the player's leak table, stats
+// and a sample of hands, and suggests possible leaks, each written as a rule the app can check on
+// every hand itself (the format is engine/leaks/rules.js in the site; the site checks every rule
+// again before running it). The model's job is the ideas; the measuring is done by the app.
+export const ANALYSE_SYSTEM_PROMPT = [
+  'You are a poker coach looking for leaks in a tournament player’s game, after the session is over.',
+  'You get the leaks the player’s review app already tracks, with their measured cost, the player’s stats, and a',
+  'sample of hands (opponents anonymised as Villain 1, 2 and so on; amounts in big blinds).',
+  'Suggest up to 6 new possible leaks the app does not already track, the ones most likely to cost the most bb.',
+  'Write each one you can as a rule, so the app can find every hand where it happened and measure the cost against',
+  'folding. Rule fields:',
+  'street: preflop, flop, turn, river or postflop (any of the three).',
+  'action: the action that may be the mistake: call, raise, bet (preflop only) or continue (call or raise).',
+  'positions: Hero’s seats, from SB, BB, UTG, UTG+1, UTG+2, MP, MP+1, HJ, CO, BTN.',
+  'raisesBefore {min,max}: preflop only, raises before Hero acts (0 = unopened, 1 = facing an open, 2 = facing a 3-bet).',
+  'facingBet: postflop only, and must be true: a postflop rule is only measurable when folding was an option.',
+  'cards {pair, suited, minHigh, maxHigh, minLow, maxLow}: Hero’s hole cards, ranks 2 to 14 (ace 14).',
+  'made: postflop only, Hero’s made hand, from noPair, topPair, otherPair, twoPairPlus.',
+  'betShare {min,max}: the bet faced as a share of the pot before it (0.5 = half pot).',
+  'toCallBB {min,max}: chips to call in big blinds. stackBB {min,max}: Hero’s starting stack in big blinds.',
+  'players: headsUp or multiway. heroRaisedPreflop: postflop only, Hero made the last preflop raise.',
+  'Leave out any field you don’t need. Keep rules broad enough to match at least 20 hands in a few thousand.',
+  'When an idea can’t be written with these fields (for example a betting frequency, sizing or a read on a',
+  'player), give it as an idea to study with no rule. Titles under 80 characters, advice under 300, why under 500.',
+  'The app measures every rule on all the player’s hands, so suggest what you think is likely, not only what is',
+  'proven by the sample.',
+].join(' ');
+
+const RANGE_SCHEMA = {
+  type: 'object',
+  properties: { min: { type: 'number' }, max: { type: 'number' } },
+  additionalProperties: false,
+};
+
+// The JSON shape Claude must answer in (structured outputs). Optional rule fields are left out
+// of `required`; the site validates every rule again before using it.
+export const ANALYSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          why: { type: 'string' },
+          advice: { type: 'string' },
+          rule: {
+            anyOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                properties: {
+                  street: { type: 'string', enum: ['preflop', 'flop', 'turn', 'river', 'postflop'] },
+                  action: { type: 'string', enum: ['call', 'raise', 'bet', 'continue'] },
+                  positions: { type: 'array', items: { type: 'string' } },
+                  raisesBefore: RANGE_SCHEMA,
+                  facingBet: { type: 'boolean' },
+                  cards: {
+                    type: 'object',
+                    properties: {
+                      pair: { type: 'boolean' },
+                      suited: { type: 'boolean' },
+                      minHigh: { type: 'integer' },
+                      maxHigh: { type: 'integer' },
+                      minLow: { type: 'integer' },
+                      maxLow: { type: 'integer' },
+                    },
+                    additionalProperties: false,
+                  },
+                  made: {
+                    type: 'array',
+                    items: { type: 'string', enum: ['noPair', 'topPair', 'otherPair', 'twoPairPlus'] },
+                  },
+                  betShare: RANGE_SCHEMA,
+                  toCallBB: RANGE_SCHEMA,
+                  stackBB: RANGE_SCHEMA,
+                  players: { type: 'string', enum: ['headsUp', 'multiway'] },
+                  heroRaisedPreflop: { type: 'boolean' },
+                },
+                required: ['street', 'action'],
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+        required: ['title', 'why', 'advice', 'rule'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['suggestions'],
+  additionalProperties: false,
+};
+
+const MAX_ANALYSE_CONTEXT = 120000;
+
+export function validateAnalyseBody(body) {
+  if (!body || typeof body !== 'object') return 'Body must be JSON.';
+  if (typeof body.context !== 'string' || !body.context.trim()) return 'Missing stats and hands.';
+  if (body.context.length > MAX_ANALYSE_CONTEXT) return `Too much to analyse (over ${MAX_ANALYSE_CONTEXT} characters).`;
+  return null;
+}
+
+export function buildAnalyseRequest(model, body) {
+  return {
+    model,
+    max_tokens: 6000,
+    system: [{ type: 'text', text: ANALYSE_SYSTEM_PROMPT }],
+    messages: [{ role: 'user', content: body.context }],
+    output_config: { format: { type: 'json_schema', schema: ANALYSE_SCHEMA } },
+  };
+}
+
 // Estimated cost in millionths of a dollar ("micro-dollars", whole numbers so totals add exactly).
 export function costMicros(model, usage) {
   const p = PRICES[model] || PRICES['claude-opus-5-5'];
@@ -100,12 +214,14 @@ const json = (statusCode, payload) => ({
 });
 
 // deps: { config, store, ask, notify, now }
-//   config: { model, budgetMicros, limits: { free, full } }
+//   config: { model, budgetMicros, limits: { free, full }, analyseLimits: { free, full } }
+// A body with mode: 'analyse' is the "Analyse biggest areas for improvement" button: same login,
+// budget and spend tracking, its own daily limit, and a JSON answer ({ suggestions }).
 //   store:  getSpend(month) -> { micros, notified[] }
 //           takeDailySlot(userId, day, limit) -> { ok, count }
 //           addSpend(month, micros) -> new total micros
 //           markNotified(month, threshold) -> true the first time only
-//   ask(request) -> { text, usage, model, refused }
+//   ask(request) -> { text, usage, model, refused, stopReason }
 //   notify(subject, message)
 export async function handleChat(event, deps) {
   const { config, store, ask, notify, now } = deps;
@@ -121,7 +237,8 @@ export async function handleChat(event, deps) {
   } catch {
     return json(400, { error: 'Body must be JSON.' });
   }
-  const invalid = validateBody(body);
+  const analyse = body && body.mode === 'analyse';
+  const invalid = analyse ? validateAnalyseBody(body) : validateBody(body);
   if (invalid) return json(400, { error: invalid });
 
   const date = new Date(now());
@@ -134,8 +251,18 @@ export async function handleChat(event, deps) {
   }
 
   const tier = tierFor(claims);
-  const limit = config.limits[tier];
-  const slot = await store.takeDailySlot(claims.sub, day, limit);
+  // An analysis is a bigger request than a chat message, so it has its own, smaller daily limit.
+  const limits = analyse ? config.analyseLimits || { free: 1, full: 3 } : config.limits;
+  const limit = limits[tier];
+  const slot = await store.takeDailySlot((analyse ? 'analyse#' : '') + claims.sub, day, limit);
+  if (!slot.ok && analyse) {
+    return json(429, {
+      error:
+        `You’ve used today’s ${limit} analys${limit === 1 ? 'is' : 'es'}` +
+        (tier === 'free' ? ' on a free account' : '') +
+        '. It resets at midnight UTC.',
+    });
+  }
   if (!slot.ok) {
     return json(429, {
       error:
@@ -147,7 +274,7 @@ export async function handleChat(event, deps) {
 
   let answer;
   try {
-    answer = await ask(buildModelRequest(config.model, body));
+    answer = await ask(analyse ? buildAnalyseRequest(config.model, body) : buildModelRequest(config.model, body));
   } catch (e) {
     return json(502, { error: 'The AI service didn’t answer. Try again in a moment.', detail: String(e.message || e) });
   }
@@ -164,6 +291,24 @@ export async function handleChat(event, deps) {
           (t >= 100 ? ' New messages are refused until next month.' : ''),
       );
     }
+  }
+
+  if (analyse) {
+    if (answer.refused || answer.stopReason === 'schema_enforcement_failed' || answer.stopReason === 'max_tokens') {
+      return json(502, { error: 'The analysis didn’t come back complete. Try again later.' });
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(answer.text);
+    } catch {
+      return json(502, { error: 'The analysis came back in the wrong shape. Try again later.' });
+    }
+    return json(200, {
+      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+      model: answer.model || config.model,
+      tier,
+      remainingToday: Math.max(0, limit - slot.count),
+    });
   }
 
   return json(200, {

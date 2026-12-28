@@ -163,3 +163,39 @@ describe('handleChat', () => {
     expect(JSON.parse((await handleChat(event(), f.deps)).body).reply).toMatch(/declined/);
   });
 });
+
+describe('handleChat, analyse mode', () => {
+  const analyseEvent = (groups, context = 'stats and hands') => event(groups, { mode: 'analyse', context });
+  const reply = { suggestions: [{ title: 'T', why: 'W', advice: 'A', rule: { street: 'preflop', action: 'call' } }] };
+
+  it('asks for JSON in the rule format and returns the suggestions', async () => {
+    const f = fakes();
+    f.deps.ask = async req => {
+      f.asked.push(req);
+      return { text: JSON.stringify(reply), usage: { input_tokens: 1000 }, model: 'claude-opus-5-5' };
+    };
+    const r = await handleChat(analyseEvent(), f.deps);
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(r.body)).toMatchObject({ suggestions: reply.suggestions, remainingToday: 0 });
+    expect(f.asked[0].output_config.format.type).toBe('json_schema');
+    expect(f.asked[0].messages[0].content).toBe('stats and hands');
+    expect(f.spend.micros).toBe(4000);
+  });
+
+  it('has its own daily limit, apart from chat messages', async () => {
+    const f = fakes({ free: 5 });
+    f.deps.ask = async () => ({ text: JSON.stringify(reply), usage: {}, model: 'claude-opus-5-5' });
+    expect((await handleChat(analyseEvent(), f.deps)).statusCode).toBe(200);
+    const second = await handleChat(analyseEvent(), f.deps);
+    expect(second.statusCode).toBe(429);
+    expect(JSON.parse(second.body).error).toMatch(/1 analysis on a free account/);
+    expect((await handleChat(event(), f.deps)).statusCode).toBe(200); // chat still works
+  });
+
+  it('refuses an empty context and reports an incomplete answer', async () => {
+    const f = fakes();
+    expect((await handleChat(analyseEvent(undefined, ' '), f.deps)).statusCode).toBe(400);
+    f.deps.ask = async () => ({ text: '{"sugg', usage: {}, model: 'claude-opus-5-5', stopReason: 'max_tokens' });
+    expect((await handleChat(analyseEvent(), f.deps)).statusCode).toBe(502);
+  });
+});

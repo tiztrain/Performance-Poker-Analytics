@@ -149,6 +149,12 @@ Claude usage itself, capped by the budget below. It's off until you switch it on
    `terraform output -raw chat_api_url`, then run the **Deploy** workflow. For local dev, put
    the same value in `.env.local` as `VITE_CHAT_API_URL`.
 
+The same backend serves the Leaks page's **Analyse biggest areas for improvement** button
+(a request with `mode: 'analyse'`). It counts against the same monthly budget, with its own
+daily limit: 1 analysis a day on a free account and 3 on the full tier, changeable with the
+Lambda environment variables `FREE_DAILY_ANALYSES` and `FULL_DAILY_ANALYSES`. One analysis
+sends about 15,000 tokens and gets back about 2,000, roughly 10 US cents on Opus 5.5.
+
 The budget in the app is an estimate from token counts reported by the API; the Console
 spend limit is what actually stops charges. After changing the chat code, run
 `npm run build:lambdas` and `terraform apply` again to redeploy it.
