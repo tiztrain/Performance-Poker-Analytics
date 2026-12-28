@@ -490,3 +490,9 @@ Choices made while building without the owner present. Each can be changed; say 
   chance needs the first flop bet to come from the last preflop raiser, Hero not all-in, and no raise before Hero's
   turn; another player calling the bet before Hero still counts. On the owner's 8,236 hands: 3-bet 5.5% → 9.0%, c-bet
   29.3% → 37.4%, fold to c-bet 47.2% → 46.1%.
+- **Leak tracker spec, step 1 (c-bet and 3-bet counts):** the spec's chance rules (section 8) already match
+  `src/engine/statChances.js` after the fix above, so step 1 adds tests only, pinning the spec's wording at its edges:
+  an open whose call needs exactly Hero's whole stack is not a 3-bet chance, one chip more is; a blind Hero already
+  posted counts toward the call; and a c-bet chance needs Hero to act on the flop. One deliberate difference: the spec
+  would count an all-in open smaller than Hero's stack as a 3-bet chance, but the app keeps leaving it out, because
+  the opener can't respond to a re-raise, so it isn't the decision the 3-bet stat measures.

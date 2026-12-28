@@ -80,6 +80,28 @@ describe('3-bet chances', () => {
     expect(threeBetChance(h)).toBe(null);
   });
 
+  // Leak tracker spec, section 8: a 3-bet chance needs the amount to call to be less than Hero's stack.
+  it("does not count an open where the amount to call equals Hero's whole stack", () => {
+    // 1,025 starting chips less the 25 ante leaves 1,000 behind; calling the 1,000 open uses it all.
+    const h = hand(['p4: raises 800 to 1,000', 'p1: folds', 'p2: folds', 'Hero: folds'], null, { heroStack: 1025 });
+    expect(threeBetChance(h)).toBe(null);
+  });
+
+  it('counts an open where Hero has one chip more than the amount to call', () => {
+    const h = hand(['p4: raises 800 to 1,000', 'p1: folds', 'p2: folds', 'Hero: folds'], null, { heroStack: 1026 });
+    expect(threeBetChance(h)).toEqual({ took: false, index: 5 });
+  });
+
+  it('counts the big blind already posted toward what Hero has in, so it is a chance with chips to spare', () => {
+    // Hero in the big blind with 1,125: 900 behind after ante and blind. The open to 1,000 costs
+    // 800 more, so Hero can still re-raise.
+    const h = hand(['p4: raises 800 to 1,000', 'p1: folds', 'Hero: raises 900 to 1,100'], null, {
+      heroStack: 1125,
+      blinds: ['p1: posts small blind 100', 'Hero: posts big blind 200'],
+    });
+    expect(threeBetChance(h)).toEqual({ took: true, index: 4 });
+  });
+
   it('counts a limp followed by a re-raise over the raise', () => {
     const h = hand(
       ['Hero: calls 200', 'p4: raises 400 to 600', 'p1: folds', 'p2: folds', 'Hero: raises 1,200 to 1,800'],
@@ -105,6 +127,13 @@ describe('c-bet chances', () => {
 
   it('does not count a hand where Hero was all-in before the flop', () => {
     const h = hand(['Hero: ALLIN 2,975', 'p4: folds', 'p1: folds', 'p2: calls 2,775'], [], { heroStack: 3000 });
+    expect(cbetChance(h)).toBe(null);
+    expect(computeStats([h]).raw.cbetOpps).toBe(0);
+  });
+
+  // Leak tracker spec, section 8: a c-bet chance needs Hero to act on the flop.
+  it('does not count a flop where Hero had no action because the caller was all-in', () => {
+    const h = hand(['Hero: raises 300 to 500', 'p4: folds', 'p1: folds', 'p2: ALLIN 9,775'], [], {});
     expect(cbetChance(h)).toBe(null);
     expect(computeStats([h]).raw.cbetOpps).toBe(0);
   });
