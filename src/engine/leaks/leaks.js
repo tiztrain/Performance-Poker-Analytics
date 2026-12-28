@@ -80,6 +80,7 @@ export function runDetector(detector, hands, { luck, recentIds = null, config = 
     actualCostPer100: costPer100(actualBB, hands.length),
     confidence,
     recentSpots: recentSpots.length,
+    recentAdjustedBB: sum(recentSpots, s => s.adjustedBB),
     recentCostPer100,
     priority: !history.fixed && weight && recentCostPer100 > 0 ? recentCostPer100 * weight : 0,
     ...history,
@@ -145,6 +146,7 @@ export function recentHandIds(hands, n) {
 //   priorities: up to config.maxPriorities leaks with a recent loss, highest priority first
 //   others:     the rest with enough spots that are still losing (lower priority, or no recent loss)
 //   fixed:      losing before the recent window, break-even or better in it
+//   biggestCost: up to config.maxBiggest leaks by recent cost per 100 hands alone
 //   notALeak:   enough spots and the average result is break-even or better
 //   collecting: fewer than config.minSpots spots
 //   frequency:  the frequency detectors' rows ("cost not measurable"), never ranked with the rest
@@ -167,6 +169,12 @@ export function findLeaks(
       r => !r.fixed && !priorities.includes(r) && !['collecting', 'notALeak'].includes(r.confidence.level),
     ),
     fixed: all.filter(r => r.fixed),
+    // The top leaks by recent bb lost alone, whatever the confidence: what is costing the most
+    // right now, before asking how sure the app is.
+    biggestCost: all
+      .filter(r => r.recentCostPer100 > 0)
+      .sort((a, b) => b.recentCostPer100 - a.recentCostPer100)
+      .slice(0, config.maxBiggest),
     notALeak: all.filter(level('notALeak')),
     collecting: all.filter(level('collecting')),
     frequency: detectors

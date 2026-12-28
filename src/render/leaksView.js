@@ -17,6 +17,8 @@ import { classifyFormat, FORMAT_ORDER } from '../engine/format.js';
 import { createTargetStore, effectiveTargets } from '../engine/targets.js';
 import { createFocusStore, focusReport, handsSince, latestSession } from '../engine/leaks/focus.js';
 import { formatDateLabel } from '../engine/grouping.js';
+import { handDays, leakProgress } from '../engine/leaks/progress.js';
+import { bindLineCharts, lineChartHtml } from './trendChart.js';
 import { bindChartAndTable, chartAndTableSkeletonHtml } from './table.js';
 import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
@@ -26,6 +28,12 @@ const NO_LUCK = { chips: 0, adjusted: false };
 const TREND_WORDS = { improving: 'Improving', worse: 'Getting worse', noChange: 'No clear change' };
 const trendText = l => (l.trend ? TREND_WORDS[l.trend] : 'Too few to compare');
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+// One colour per measured leak, fixed by its place in the detector list, so a leak keeps its colour
+// whichever lines are shown. The dataviz categorical palette's dark steps, checked with its
+// validator against the panel colour (#0f2419): all checks pass.
+const LEAK_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const MEASURED = DETECTORS.filter(d => d.costType === 'measured');
+const leakColor = id => LEAK_COLORS[MEASURED.findIndex(d => d.id === id) % LEAK_COLORS.length];
 
 function browserStorage() {
   try {
@@ -49,7 +57,9 @@ export function createLeaksController(allHands) {
   let luckById = null; // hand ID -> all-in luck, once worked out
   let working = false;
   let liveMount = null;
+  let shownLines = null; // leak IDs drawn on the progress chart; null = the default set
   const cache = new Map();
+  const progressCache = new Map();
 
   async function computeLuck() {
     if (working) return;
@@ -207,6 +217,152 @@ export function createLeaksController(allHands) {
     );
   }
 
+  // The top leaks by recent bb lost alone, beside the ranking that also weighs confidence.
+  function biggestCostHtml(leaks) {
+    const body = leaks.biggestCost.length
+      ? leaks.biggestCost
+          .map(
+            (l, i) =>
+              '<div class="quiz-intro" style="margin-bottom:14px;"><b>' +
+              (i + 1) +
+              '. ' +
+              l.detector.title +
+              '</b><br>' +
+              signed(-l.recentCostPer100) +
+              ' per 100 hands (' +
+              signed(l.recentAdjustedBB) +
+              ' over ' +
+              plural(l.recentSpots, 'spot') +
+              ' in the last ' +
+              leaks.recentHands.toLocaleString() +
+              ' hands). ' +
+              CONFIDENCE_SHOWN_AS[l.confidence.level] +
+              '.<br>' +
+              seeButton(l) +
+              '</div>',
+          )
+          .join('')
+      : '<div class="quiz-intro">Nothing is losing over your recent hands.</div>';
+    return (
+      '<div class="panel"><h2>Biggest cost right now</h2>' +
+      body +
+      '<div class="caveat">Ranked by luck-adjusted bb lost per 100 hands over your recent hands, ignoring ' +
+      'confidence. A leak here with low confidence may just be a bad run: check its hands before changing ' +
+      'your game.</div></div>'
+    );
+  }
+
+  // Each leak's cost per 100 hands over time, one line per leak.
+  function progressFor(leaks) {
+    if (!progressCache.has(leaks)) {
+      const hands = format === 'all' ? allHands : byFormat.get(format);
+      const days = handDays(hands);
+      const lines = leaks.all.map(l => ({ leak: l, points: leakProgress(l.spots, hands, { days }) }));
+      progressCache.set(leaks, lines);
+    }
+    return progressCache.get(leaks);
+  }
+
+  function progressHtml(leaks, width) {
+    const windowHands = LEAK_CONFIG.progressWindow.toLocaleString();
+    const lines = progressFor(leaks).filter(p => p.points.length);
+    const intro =
+      '<div class="quiz-intro">Each point is one day you played: the luck-adjusted result per 100 hands over ' +
+      'your last ' +
+      windowHands +
+      ' hands up to that day. Losses are below zero; a line climbing toward zero is a leak getting smaller. ' +
+      'A leak that comes up rarely moves in steps, so the tooltip and table show how many spots each point ' +
+      'is based on. Dashed lines mark when you pinned a leak.</div>';
+    if (!lines.length) {
+      return (
+        '<div class="panel"><h2>Leaks over time</h2>' +
+        intro +
+        '<div class="quiz-intro">Needs at least ' +
+        windowHands +
+        ' hands in this format.</div></div>'
+      );
+    }
+    const defaults = new Set([
+      ...leaks.priorities.map(l => l.detector.id),
+      ...leaks.biggestCost.map(l => l.detector.id),
+      ...focusStore.pins().map(p => p.id),
+    ]);
+    const shown = new Set(
+      lines.map(p => p.leak.detector.id).filter(id => (shownLines ? shownLines.has(id) : defaults.has(id))),
+    );
+    const toggles =
+      '<div class="filter-row">' +
+      lines
+        .map(
+          p =>
+            '<button class="filter-btn' +
+            (shown.has(p.leak.detector.id) ? ' active' : '') +
+            '" data-leak-line="' +
+            p.leak.detector.id +
+            '"><i style="display:inline-block;width:12px;height:2px;vertical-align:middle;margin-right:6px;' +
+            'background:' +
+            leakColor(p.leak.detector.id) +
+            '"></i>' +
+            p.leak.detector.title +
+            '</button>',
+        )
+        .join('') +
+      '</div>';
+    const drawn = lines.filter(p => shown.has(p.leak.detector.id));
+    if (!drawn.length) {
+      return (
+        '<div class="panel"><h2>Leaks over time</h2>' +
+        intro +
+        toggles +
+        '<div class="quiz-intro">Pick a leak above to draw its line.</div></div>'
+      );
+    }
+    // Every line has a point on the same days (once the window fills), so they share one x-axis.
+    const dates = drawn[0].points.map(pt => pt.date);
+    const pointOn = drawn.map(p => new Map(p.points.map(pt => [pt.date, pt])));
+    const markers = focusStore
+      .pins()
+      .filter(pin => drawn.some(p => p.leak.detector.id === pin.id))
+      .map(pin => ({ pin, index: dates.findIndex(d => d.replace(/\//g, '-') >= pin.at) }))
+      .filter(m => m.index >= 0)
+      .map(m => ({ index: m.index, label: 'Pinned', color: leakColor(m.pin.id) }));
+    const cell = (map, d) => {
+      const pt = map.get(d);
+      return pt ? signed(pt.costPer100) + ' (' + plural(pt.spots, 'spot') + ')' : '–';
+    };
+    return (
+      '<div class="panel"><h2>Leaks over time</h2>' +
+      intro +
+      toggles +
+      lineChartHtml({
+        width,
+        id: 'leak-progress',
+        xLabels: dates.map(formatDateLabel),
+        series: drawn.map((p, i) => ({
+          name: p.leak.detector.title,
+          color: leakColor(p.leak.detector.id),
+          kind: 'line',
+          values: dates.map(d => (pointOn[i].get(d) ? pointOn[i].get(d).costPer100 : null)),
+        })),
+        zero: true,
+        markers,
+        yFmt: v => String(v),
+        tooltip: j =>
+          '<b>' +
+          formatDateLabel(dates[j]) +
+          '</b><br>Last ' +
+          windowHands +
+          ' hands' +
+          drawn.map((p, i) => '<br>' + p.leak.detector.title + ': ' + cell(pointOn[i], dates[j])).join(''),
+        table: {
+          headers: ['Date', ...drawn.map(p => p.leak.detector.title + ' (bb/100)')],
+          rows: dates.map(d => [formatDateLabel(d), ...drawn.map((p, i) => cell(pointOn[i], d))]),
+        },
+      }) +
+      '</div>'
+    );
+  }
+
   function tableHtml(title, rows, note) {
     if (!rows.length) return '';
     return (
@@ -333,7 +489,11 @@ export function createLeaksController(allHands) {
       filterButtons() +
       '</div>' +
       focusHtml(hands) +
+      '<div class="leak-tops">' +
       priorityCards(leaks) +
+      biggestCostHtml(leaks) +
+      '</div>' +
+      progressHtml(leaks, Math.max(300, Math.min(1100, (mount.clientWidth || 960) - 40))) +
       allLeaksHtml(leaks, hands.length) +
       frequencyHtml(leaks) +
       '<div id="leak-hands"></div>';
@@ -348,6 +508,17 @@ export function createLeaksController(allHands) {
     mount.querySelectorAll('[data-leak-recent]').forEach(b =>
       b.addEventListener('click', () => {
         recentHands = Number(b.dataset.leakRecent);
+        render(mount);
+      }),
+    );
+    bindLineCharts(mount);
+    mount.querySelectorAll('[data-leak-line]').forEach(b =>
+      b.addEventListener('click', () => {
+        const id = b.dataset.leakLine;
+        if (!shownLines)
+          shownLines = new Set([...mount.querySelectorAll('[data-leak-line].active')].map(x => x.dataset.leakLine));
+        if (shownLines.has(id)) shownLines.delete(id);
+        else shownLines.add(id);
         render(mount);
       }),
     );

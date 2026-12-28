@@ -334,6 +334,9 @@ describe('ranking', () => {
     expect(r.notALeak.map(x => x.detector.id)).toEqual(['fine']);
     expect(r.collecting.map(x => x.detector.id)).toEqual(['few']);
     expect(r.others).toEqual([]);
+    // Biggest cost ignores confidence: the 5-spot leak losing 50bb beats the 40bb one.
+    expect(r.biggestCost.map(x => x.detector.id)).toEqual(['likelyBig', 'few', 'possibleSmall']);
+    expect(r.biggestCost[1].recentAdjustedBB).toBeCloseTo(-50);
   });
 
   it('moves a leak that lost before the recent window and breaks even in it to Fixed', () => {

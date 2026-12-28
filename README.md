@@ -149,6 +149,11 @@ infrastructure-as-code for hosting.
   shown first as **What to work on first**, ranked by luck-adjusted cost per 100 hands over
   your recent hands (2,500 by default) times a confidence weight. "Compared with folding"
   doesn't prove the play was best, and "Likely" isn't proof.
+  Beside them, **Biggest cost right now** lists the top three by recent bb lost alone,
+  whatever the confidence. **Leaks over time** draws one line per leak: each point is a
+  day you played, showing the luck-adjusted result per 100 hands over your last 1,000
+  hands, with the number of spots behind it in the tooltip and table, and a dashed line
+  where you pinned a leak.
 - **Discuss with Claude (optional):** when the site is set up for it (see
   `infra/README.md`), a **Discuss with Claude** button next to every Copy for Claude
   button opens a chat about that hand inside the app. You need to be signed in; free
