@@ -10,7 +10,7 @@
 
 import { decisionCost, costPer100 } from './cost.js';
 import { allInLuck } from './luck.js';
-import { confidenceOf } from './confidence.js';
+import { confidenceOf, meanAndSe } from './confidence.js';
 import { LEAK_CONFIG } from './config.js';
 import { handSortKey } from '../grouping.js';
 
@@ -67,6 +67,7 @@ export function runDetector(detector, hands, { luck, recentIds = null, config = 
     recentHands,
   );
   const weight = config.weights[confidence.level] || 0;
+  const history = compareWindows(spots, recentSpots, hands.length, recentHands, config);
   return {
     detector,
     spots,
@@ -80,8 +81,58 @@ export function runDetector(detector, hands, { luck, recentIds = null, config = 
     confidence,
     recentSpots: recentSpots.length,
     recentCostPer100,
-    priority: weight && recentCostPer100 > 0 ? recentCostPer100 * weight : 0,
+    priority: !history.fixed && weight && recentCostPer100 > 0 ? recentCostPer100 * weight : 0,
+    ...history,
   };
+}
+
+// The recent window against the hands before it.
+//   fixed: the leak was Possible or Likely before, and the recent spots average break-even or
+//          better (with enough of them). Worked out afresh each time, so a leak that comes back
+//          leaves the Fixed list by itself.
+//   trend: 'improving' or 'worse' when cost per 100 hands changed by more than the set share,
+//          'noChange' when it didn't, null when either window has too few spots (or there is no
+//          earlier window, as with "All hands").
+function compareWindows(spots, recentSpots, allHands, recentHands, config) {
+  const recentSet = new Set(recentSpots);
+  const before = spots.filter(s => !recentSet.has(s));
+  const beforeHands = allHands - recentHands;
+  const beforeConfidence =
+    beforeHands > 0
+      ? confidenceOf(
+          before.map(s => s.adjustedBB),
+          config,
+        )
+      : null;
+  const recentMean = meanAndSe(recentSpots.map(s => s.adjustedBB)).mean;
+  const fixed =
+    !!beforeConfidence &&
+    (beforeConfidence.level === 'possible' || beforeConfidence.level === 'likely') &&
+    recentSpots.length >= config.fixedMinRecentSpots &&
+    recentMean >= 0;
+  let trend = null;
+  const beforeCostPer100 =
+    beforeHands > 0
+      ? costPer100(
+          sum(before, s => s.adjustedBB),
+          beforeHands,
+        )
+      : null;
+  const recentCost = costPer100(
+    sum(recentSpots, s => s.adjustedBB),
+    recentHands,
+  );
+  if (
+    beforeCostPer100 !== null &&
+    before.length >= config.trendMinSpots &&
+    recentSpots.length >= config.trendMinSpots
+  ) {
+    const change = recentCost - beforeCostPer100;
+    if (beforeCostPer100 !== 0 && Math.abs(change) > config.trendChange * Math.abs(beforeCostPer100)) {
+      trend = change < 0 ? 'improving' : 'worse';
+    } else trend = 'noChange';
+  }
+  return { fixed, trend, beforeSpots: before.length, beforeCostPer100, beforeConfidence };
 }
 
 // The IDs of the last `n` hands by time (all of them when n is 0 or more than there are).
@@ -93,12 +144,14 @@ export function recentHandIds(hands, n) {
 // Every measured detector over the hands, split the way the page shows them:
 //   priorities: up to config.maxPriorities leaks with a recent loss, highest priority first
 //   others:     the rest with enough spots that are still losing (lower priority, or no recent loss)
+//   fixed:      losing before the recent window, break-even or better in it
 //   notALeak:   enough spots and the average result is break-even or better
 //   collecting: fewer than config.minSpots spots
-// `all` has every result in detector order.
+//   frequency:  the frequency detectors' rows ("cost not measurable"), never ranked with the rest
+// `all` has every measured result in detector order. `targets` are the format's stat targets.
 export function findLeaks(
   hands,
-  { detectors = DETECTORS, luck, recentHands = LEAK_CONFIG.recentHands, config = LEAK_CONFIG } = {},
+  { detectors = DETECTORS, luck, recentHands = LEAK_CONFIG.recentHands, config = LEAK_CONFIG, targets = {} } = {},
 ) {
   const recentIds = recentHandIds(hands, recentHands);
   const all = detectors
@@ -106,13 +159,19 @@ export function findLeaks(
     .map(d => runDetector(d, hands, { luck, recentIds, config }));
   const ranked = all.filter(r => r.priority > 0).sort((a, b) => b.priority - a.priority);
   const priorities = ranked.slice(0, config.maxPriorities);
-  const level = l => r => r.confidence.level === l;
+  const level = l => r => !r.fixed && r.confidence.level === l;
   return {
     all,
     priorities,
-    others: all.filter(r => !priorities.includes(r) && !['collecting', 'notALeak'].includes(r.confidence.level)),
+    others: all.filter(
+      r => !r.fixed && !priorities.includes(r) && !['collecting', 'notALeak'].includes(r.confidence.level),
+    ),
+    fixed: all.filter(r => r.fixed),
     notALeak: all.filter(level('notALeak')),
     collecting: all.filter(level('collecting')),
+    frequency: detectors
+      .filter(d => d.costType === 'frequency')
+      .map(d => ({ detector: d, rows: d.measure(hands, { targets }) })),
     recentHands: recentIds.size,
   };
 }

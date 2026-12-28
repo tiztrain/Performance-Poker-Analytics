@@ -4,6 +4,12 @@ import { DETECTORS, findLeaks, runDetector } from '../src/engine/leaks/leaks.js'
 import { confidenceOf, meanAndSe } from '../src/engine/leaks/confidence.js';
 import weakCallOutsideBb from '../src/engine/leaks/detectors/weakCallOutsideBb.js';
 import smallPairContinue from '../src/engine/leaks/detectors/smallPairContinue.js';
+import bbCallLowOffsuit from '../src/engine/leaks/detectors/bbCallLowOffsuit.js';
+import topPairCallRaise from '../src/engine/leaks/detectors/topPairCallRaise.js';
+import topPairCallBigBet from '../src/engine/leaks/detectors/topPairCallBigBet.js';
+import onePairReraise from '../src/engine/leaks/detectors/onePairReraise.js';
+import cbetMissedFlop from '../src/engine/leaks/detectors/cbetMissedFlop.js';
+import cbetOverall from '../src/engine/leaks/detectors/cbetOverall.js';
 
 // A 4-handed hand at 100/200, ante 25: p1 small blind, p2 big blind, Hero in seat 3, p4 on the
 // button. Pass `heroSeat: 2` to put Hero in the big blind instead. Names are made up.
@@ -44,11 +50,20 @@ const callOpen = () => [
 
 describe('detectors', () => {
   it('are picked up from their folder, one file each', () => {
-    expect(DETECTORS.map(d => d.id)).toEqual(['smallPairContinue', 'weakCallOutsideBb']);
+    expect(DETECTORS.map(d => d.id)).toEqual([
+      'bbCallLowOffsuit',
+      'cbetMissedFlop',
+      'cbetOverall',
+      'onePairReraise',
+      'smallPairContinue',
+      'topPairCallBigBet',
+      'topPairCallRaise',
+      'weakCallOutsideBb',
+    ]);
     DETECTORS.forEach(d => {
-      expect(typeof d.find).toBe('function');
-      expect(d.costType).toBe('measured');
       expect(d.title && d.advice).toBeTruthy();
+      if (d.costType === 'measured') expect(typeof d.find).toBe('function');
+      else expect(typeof d.measure).toBe('function');
     });
   });
 });
@@ -186,10 +201,7 @@ describe('runDetector', () => {
     expect(r).toMatchObject({ wins: 1, losses: 1 });
     expect(r.costPer100).toBeCloseTo((-100 * 2) / 3);
     expect(r.confidence.level).toBe('collecting');
-    expect(findLeaks([won, other, lost]).all.map(x => x.detector.id)).toEqual([
-      'smallPairContinue',
-      'weakCallOutsideBb',
-    ]);
+    expect(findLeaks([won, other, lost]).all.map(x => x.detector.id)).toContain('weakCallOutsideBb');
   });
 });
 
@@ -324,7 +336,7 @@ describe('ranking', () => {
     expect(r.others).toEqual([]);
   });
 
-  it('uses only recent hands for cost, so a leak that stopped losing drops out of the priorities', () => {
+  it('moves a leak that lost before the recent window and breaks even in it to Fixed', () => {
     // Lost in the first 60 hands, then broke even in the last 40.
     const fixedLater = detector(
       'fixedLater',
@@ -338,7 +350,46 @@ describe('ranking', () => {
     expect(leak.recentSpots).toBe(40);
     expect(leak.recentCostPer100).toBeCloseTo(0);
     expect(r.priorities).toEqual([]);
-    expect(r.others.map(x => x.detector.id)).toEqual(['fixedLater']);
+    expect(leak.fixed).toBe(true);
+    expect(r.fixed.map(x => x.detector.id)).toEqual(['fixedLater']);
+    expect(r.others).toEqual([]);
+  });
+
+  it('keeps a leak out of Fixed, and reopens it, unless the recent window has enough break-even spots', () => {
+    // Too few recent spots (5) to call it fixed, though they broke even.
+    const few = detector(
+      'few',
+      i => i < 60 || i >= 95,
+      i => (i < 60 ? (i % 2 ? -1 : -3) : 0),
+    );
+    // Lost before, and losing again recently: back among the priorities.
+    const back = detector(
+      'back',
+      () => true,
+      i => (i % 2 ? -1 : -3),
+    );
+    const r = run([few, back], 40);
+    expect(r.fixed).toEqual([]);
+    expect(r.others.map(x => x.detector.id)).toEqual(['few']);
+    expect(r.priorities.map(x => x.detector.id)).toEqual(['back']);
+  });
+
+  it('calls a change of over 25% in cost per 100 hands improving or getting worse', () => {
+    const trend = (before, recent, window = 40) =>
+      run(
+        [
+          detector(
+            't',
+            () => true,
+            i => (i < 60 ? before : recent),
+          ),
+        ],
+        window,
+      ).all[0].trend;
+    expect(trend(-3, -1)).toBe('improving'); // 300 -> 100 per 100 hands
+    expect(trend(-1, -3)).toBe('worse');
+    expect(trend(-2, -2.2)).toBe('noChange'); // 10% worse
+    expect(trend(-2, -2, 0)).toBe(null); // "All hands": nothing before to compare with
   });
 
   it('shows at most three priorities', () => {
@@ -350,5 +401,116 @@ describe('ranking', () => {
       ),
     );
     expect(run(ds, 0).priorities.map(x => x.detector.id)).toEqual(['d', 'c', 'b']);
+  });
+});
+
+describe('remaining measured detectors', () => {
+  const pre = ['Hero: raises 300 to 500', 'p4: calls 500', 'p1: folds', 'p2: folds'];
+
+  it('bbCallLowOffsuit: low offsuit calls of one raise from the big blind only', () => {
+    const bb = cards =>
+      hand(cards, ['p3: folds', 'p4: raises 400 to 600', 'p1: folds', 'Hero: calls 400'], { heroBB: true });
+    expect(bbCallLowOffsuit.find(bb('Jd 8c'))).toEqual({ street: 'preflop', index: 5 });
+    expect(bbCallLowOffsuit.find(bb('Jd 8d'))).toBe(null); // suited
+    expect(bbCallLowOffsuit.find(bb('Qd 8c'))).toBe(null); // queen high
+    expect(bbCallLowOffsuit.find(bb('Jd Tc'))).toBe(null); // lower card ten
+    expect(bbCallLowOffsuit.find(hand('Jd 8c', callOpen()))).toBe(null); // not the big blind
+  });
+
+  it('topPairCallRaise: calling a raise of Hero’s own bet with top pair', () => {
+    const line = cards =>
+      hand(cards, [
+        ...pre,
+        '*** FLOP *** [Kc 8d 3h]',
+        'Hero: bets 600',
+        'p4: raises 1,200 to 1,800',
+        'Hero: calls 1,200',
+      ]);
+    expect(topPairCallRaise.find(line('Ks 9d'))).toEqual({ street: 'flop', index: 2 });
+    expect(topPairCallRaise.find(line('8s 9d'))).toBe(null); // middle pair
+    expect(topPairCallRaise.find(line('Ks 8s'))).toBe(null); // two pair
+  });
+
+  it('topPairCallBigBet: calling 60% of the pot or more with top pair when Hero hadn’t bet', () => {
+    // The pot is 1,400 on the flop.
+    const facing = bet =>
+      hand('Ks 9d', [...pre, '*** FLOP *** [Kc 8d 3h]', 'Hero: checks', `p4: bets ${bet}`, `Hero: calls ${bet}`]);
+    expect(topPairCallBigBet.find(facing(900))).toEqual({ street: 'flop', index: 2 }); // 64%
+    expect(topPairCallBigBet.find(facing(700))).toBe(null); // 50% and only 3.5bb
+    const allIn = hand('Ks 9d', [
+      ...pre,
+      '*** FLOP *** [Kc 8d 3h]',
+      'Hero: checks',
+      'p4: ALLIN 400',
+      'Hero: calls 400',
+    ]);
+    expect(topPairCallBigBet.find(allIn)).toEqual({ street: 'flop', index: 2 });
+    const afterBetting = hand('Ks 9d', [
+      ...pre,
+      '*** FLOP *** [Kc 8d 3h]',
+      'Hero: bets 600',
+      'p4: raises 1,800 to 2,400',
+      'Hero: calls 1,800',
+    ]);
+    expect(topPairCallBigBet.find(afterBetting)).toBe(null); // that is topPairCallRaise
+  });
+
+  it('onePairReraise: raising again with one pair after being raised', () => {
+    const line = cards =>
+      hand(cards, [
+        ...pre,
+        '*** FLOP *** [Kc 8d 3h]',
+        'Hero: bets 600',
+        'p4: raises 1,200 to 1,800',
+        'Hero: raises 2,400 to 4,200',
+      ]);
+    expect(onePairReraise.find(line('9s 9d'))).toEqual({ street: 'flop', index: 2 }); // pocket pair
+    expect(onePairReraise.find(line('Ks Qd'))).toEqual({ street: 'flop', index: 2 }); // top pair
+    expect(onePairReraise.find(line('Ks 8s'))).toBe(null); // two pair
+    expect(onePairReraise.find(line('Qs Jd'))).toBe(null); // no pair
+  });
+});
+
+describe('frequency detectors', () => {
+  // Hero opens from the cutoff (seat 3). p2 in the big blind acts before Hero after the flop, p4 on
+  // the button after.
+  const cbet = (callers, heroCards, heroBets) =>
+    hand(heroCards, [
+      'Hero: raises 300 to 500',
+      `p4: ${callers.includes('p4') ? 'calls 500' : 'folds'}`,
+      'p1: folds',
+      `p2: ${callers.includes('p2') ? 'calls 300' : 'folds'}`,
+      '*** FLOP *** [7c 4d 2h]',
+      ...(callers.includes('p2') ? ['p2: checks'] : []),
+      heroBets ? 'Hero: bets 600' : 'Hero: checks',
+    ]);
+
+  it('cbetMissedFlop splits no-pair c-bets by heads-up in and out of position and multiway', () => {
+    const rows = cbetMissedFlop.measure([
+      cbet(['p2'], 'Kd Qc', true), // in position against the big blind
+      cbet(['p2'], 'Kd Qc', false),
+      cbet(['p4'], 'Kd Qc', true), // out of position against the button
+      cbet(['p2', 'p4'], 'Kd Qc', false), // multiway
+      cbet(['p2'], 'Kd 7s', true), // a pair: left out
+    ]);
+    const by = Object.fromEntries(rows.map(r => [r.label, [r.hits, r.chances]]));
+    expect(by['All, no pair']).toEqual([2, 4]);
+    expect(by['Heads-up, in position']).toEqual([1, 2]);
+    expect(by['Heads-up, out of position']).toEqual([1, 1]);
+    expect(by['Multiway']).toEqual([0, 1]);
+  });
+
+  it('cbetOverall shows the gap to the target range', () => {
+    const hands = [cbet(['p2'], 'Kd Qc', true), cbet(['p2'], 'Kd Qc', false), cbet(['p2'], 'Kd 7s', false)];
+    const [row] = cbetOverall.measure(hands, { targets: { cbet: { min: 55, max: 70 } } });
+    expect(row.pct).toBeCloseTo(100 / 3);
+    expect(row.gap).toBeCloseTo(100 / 3 - 55);
+    expect(cbetOverall.measure(hands)[0].gap).toBe(null); // no target
+  });
+
+  it('are listed apart from the measured leaks and never ranked', () => {
+    const r = findLeaks([cbet(['p2'], 'Kd Qc', true)]);
+    expect(r.frequency.map(f => f.detector.id)).toEqual(['cbetMissedFlop', 'cbetOverall']);
+    expect(r.all.some(x => x.detector.costType === 'frequency')).toBe(false);
   });
 });

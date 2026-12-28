@@ -14,12 +14,24 @@ import { allInLuck } from '../engine/leaks/luck.js';
 import { CONFIDENCE_LABELS, CONFIDENCE_SHOWN_AS } from '../engine/leaks/confidence.js';
 import { LEAK_CONFIG } from '../engine/leaks/config.js';
 import { classifyFormat, FORMAT_ORDER } from '../engine/format.js';
+import { createTargetStore, effectiveTargets } from '../engine/targets.js';
 import { bindChartAndTable, chartAndTableSkeletonHtml } from './table.js';
 import { afterPaint, loadingPanelHtml, sliced, updateLoading } from './loading.js';
 
 const signed = (x, digits = 1) => (x === null ? '–' : (x > 0 ? '+' : '') + x.toFixed(digits) + 'bb');
 const FORMAT_NAMES = { regular: 'Regular', turbo: 'Turbo', hyper: 'Hyper', satellite: 'Satellite' };
 const NO_LUCK = { chips: 0, adjusted: false };
+const TREND_WORDS = { improving: 'Improving', worse: 'Getting worse', noChange: 'No clear change' };
+const trendText = l => (l.trend ? TREND_WORDS[l.trend] : 'Too few spots to compare');
+
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+const targetStore = createTargetStore(browserStorage());
 
 export function createLeaksController(allHands) {
   const byFormat = new Map(FORMAT_ORDER.map(f => [f, []]));
@@ -53,10 +65,13 @@ export function createLeaksController(allHands) {
   }
 
   function leaksFor() {
-    const key = format + ':' + recentHands;
+    // Targets only make sense for one format; the blended view has none. They are part of the
+    // key, so editing them on the Targets tab shows here.
+    const targets = format === 'all' ? {} : effectiveTargets(format, targetStore.load());
+    const key = format + ':' + recentHands + ':' + JSON.stringify(targets);
     if (!cache.has(key)) {
       const hands = format === 'all' ? allHands : byFormat.get(format);
-      cache.set(key, findLeaks(hands, { recentHands, luck: h => luckById.get(h.id) || NO_LUCK }));
+      cache.set(key, findLeaks(hands, { recentHands, targets, luck: h => luckById.get(h.id) || NO_LUCK }));
     }
     return cache.get(key);
   }
@@ -113,7 +128,9 @@ export function createLeaksController(allHands) {
             CONFIDENCE_SHOWN_AS[l.confidence.level] +
             ', ' +
             l.n +
-            ' spots.<br><i>Fix:</i> ' +
+            ' spots. ' +
+            trendText(l) +
+            '.<br><i>Fix:</i> ' +
             l.detector.advice +
             '<br>' +
             seeButton(l) +
@@ -133,7 +150,7 @@ export function createLeaksController(allHands) {
       '</b></div>' +
       (note ? '<div class="quiz-intro">' + note + '</div>' : '') +
       '<div class="table-scroll"><table class="hand-table"><thead><tr><th>Leak</th><th>Confidence</th><th>Spots</th>' +
-      '<th>Actual</th><th>Luck-adjusted</th><th>Per spot (± se)</th><th>Cost per 100 hands</th><th></th></tr>' +
+      '<th>Actual</th><th>Luck-adjusted</th><th>Per spot (± se)</th><th>Cost per 100 hands</th><th>Trend</th><th></th></tr>' +
       '</thead><tbody>' +
       rows
         .map(
@@ -156,6 +173,8 @@ export function createLeaksController(allHands) {
             '</td><td class="mono">' +
             (l.costPer100 === null ? '–' : signed(-l.costPer100)) +
             '</td><td>' +
+            trendText(l) +
+            '</td><td>' +
             seeButton(l) +
             '</td></tr>',
         )
@@ -174,6 +193,11 @@ export function createLeaksController(allHands) {
       'confidence and ranking use it. Positive amounts made money compared with folding; losses are negative.</div>' +
       tableHtml('Priorities', leaks.priorities) +
       tableHtml('Other losing spots', leaks.others, 'Losing overall, but not among the top three over recent hands.') +
+      tableHtml(
+        'Fixed',
+        leaks.fixed,
+        'Losing before your recent hands, break-even or better in them. A leak that starts losing again leaves this list by itself.',
+      ) +
       tableHtml('Not a problem', leaks.notALeak, 'Break-even or better on average.') +
       tableHtml(
         'Collecting',
@@ -183,6 +207,47 @@ export function createLeaksController(allHands) {
       '<div class="caveat">Compared with folding does not prove the play was best (raising might have been ' +
       'better). A hand can show up under two leaks, so do not add the figures together. Amounts are in bb, with ' +
       'no ICM (prize-money effects).</div></div>'
+    );
+  }
+
+  // Frequency leaks: mistakes of not doing something, so results can't show their cost. Shown
+  // with the gap to target and kept apart from the measured leaks.
+  function frequencyHtml(leaks) {
+    if (!leaks.frequency.length) return '';
+    const pct = x => (x === null ? '–' : x.toFixed(1) + '%');
+    const rows = leaks.frequency.flatMap(f =>
+      f.rows.map(
+        (row, i) =>
+          '<tr><td>' +
+          (i === 0 ? '<b>' + f.detector.title + '</b><br>' : '') +
+          row.label +
+          '</td><td class="mono">' +
+          pct(row.pct) +
+          ' (' +
+          row.hits +
+          '/' +
+          row.chances +
+          ')</td><td class="mono">' +
+          (row.target ? row.target.min + '–' + row.target.max + '%' : '–') +
+          '</td><td class="mono">' +
+          (row.gap === null || row.gap === undefined
+            ? '–'
+            : row.gap === 0
+              ? 'In range'
+              : (row.gap > 0 ? '+' : '') + row.gap.toFixed(1) + ' points') +
+          '</td></tr>',
+      ),
+    );
+    return (
+      '<div class="panel"><h2>Frequency leaks</h2><div class="quiz-intro">How often you take a line, against ' +
+      'your target where there is one. <b>Cost not measurable:</b> these are mistakes of not doing something, so ' +
+      'past results can’t show what they cost, and they aren’t ranked with the leaks above.</div>' +
+      '<div class="table-scroll"><table class="hand-table"><thead><tr><th>Spot</th><th>You</th><th>Target</th>' +
+      '<th>Gap</th></tr></thead><tbody>' +
+      rows.join('') +
+      '</tbody></table></div><div class="caveat">' +
+      leaks.frequency.map(f => '<b>' + f.detector.title + ':</b> ' + f.detector.advice).join('<br>') +
+      '</div></div>'
     );
   }
 
@@ -204,6 +269,7 @@ export function createLeaksController(allHands) {
       '</div>' +
       priorityCards(leaks) +
       allLeaksHtml(leaks, hands.length) +
+      frequencyHtml(leaks) +
       '<div id="leak-hands"></div>';
 
     mount.querySelectorAll('[data-leak-format]').forEach(b =>
