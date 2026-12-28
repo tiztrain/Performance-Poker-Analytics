@@ -22,8 +22,10 @@ export const STAT_INFO = {
   threeBet: {
     name: '3-bet (re-raise before the flop)',
     counts:
-      'Of the times someone else raised first before the flop and the action reached you, the share where you ' +
-      're-raised. (The blinds are the first bet, the open raise the second, so a re-raise is the third: a 3-bet.)',
+      'Of the times someone else raised first before the flop and it was your turn facing that one raise, with ' +
+      'enough chips to re-raise, the share where you re-raised. Hands you folded before the raise, spots where a ' +
+      'second raise came first, and opens you could only call all-in do not count. (The blinds are the first bet, ' +
+      'the open raise the second, so a re-raise is the third: a 3-bet.)',
     reading:
       'Too low and opponents can open freely against you; too high and you are putting chips in with weak hands. ' +
       'Short stacks usually 3-bet by going all-in.',
@@ -38,8 +40,8 @@ export const STAT_INFO = {
   cbet: {
     name: 'C-bet (continuation bet)',
     counts:
-      'Of the times you made the last raise before the flop and then saw the flop, the share where you bet first on ' +
-      'the flop, continuing the aggression.',
+      'Of the times you made the last raise before the flop, still had chips, and the flop was checked to you (or ' +
+      'you acted first), the share where you bet, continuing the aggression.',
     reading:
       'A c-bet often wins the pot because most flops miss most hands. Too low gives free cards; too high means ' +
       'betting boards that hit your opponent.',
@@ -47,8 +49,8 @@ export const STAT_INFO = {
   foldToCbet: {
     name: 'Fold to c-bet (fold to a continuation bet)',
     counts:
-      'Of the times you called before the flop and the preflop raiser then bet the flop at you, the share where you ' +
-      'folded.',
+      'Of the times someone else made the last raise before the flop, you saw the flop with chips behind, and that ' +
+      'raiser made the first flop bet with no raise before your turn, the share where you folded.',
     reading: 'High means you give up too easily after calling; low means you may be chasing with weak hands.',
   },
   checkRaise: {

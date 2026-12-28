@@ -7,6 +7,7 @@ import { hasFlushDraw, hasOpenEndedStraightDraw, riverCompletedDraws } from './h
 export { riverCompletedDraws };
 import { computeHandPositions, hasPositionOn } from './positions.js';
 import { estimatedEquity } from './actionEstimate.js';
+import { cbetChance, foldToCbetChance, threeBetChance } from './statChances.js';
 
 // Hands worth flagging when Hero only called an open: strong value 3-bets (99+, AK, AQ, AJs, ATs,
 // KQs, KJs) and the usual 3-bet bluffs (A5s-A2s: they block aces and make wheels; K9s, KTs).
@@ -291,23 +292,14 @@ export function computeStats(hands) {
     const raises = h.streets.preflop.filter(a => a.action === 'raise');
     preflopPositionFlags(h, s);
 
-    // An all-in open can only be called or folded, so it isn't a chance to 3-bet.
-    if (raises.length >= 1 && raises[0].player !== 'Hero' && !raises[0].allin) {
-      const openIdx = h.streets.preflop.indexOf(raises[0]);
-      const heroRaiseAfterOpen = h.streets.preflop.find(
-        (a, i) => a.player === 'Hero' && a.action === 'raise' && i > openIdx,
-      );
-      const heroCallAfterOpen = h.streets.preflop.find(
-        (a, i) => a.player === 'Hero' && a.action === 'call' && i > openIdx,
-      );
+    // Chance rules live in statChances.js; see there for what does and doesn't count.
+    const threeBet = threeBetChance(h);
+    if (threeBet) {
       s.threeBetOpps++;
-      if (heroRaiseAfterOpen) s.threeBets++;
-      else if (heroCallAfterOpen && isThreeBetCandidate(h.heroCards))
-        s.threeBetOppsMissed.push({
-          handId: h.id,
-          street: 'preflop',
-          index: h.streets.preflop.indexOf(heroCallAfterOpen),
-        });
+      const heroAct = h.streets.preflop[threeBet.index];
+      if (threeBet.took) s.threeBets++;
+      else if (heroAct.action === 'call' && isThreeBetCandidate(h.heroCards))
+        s.threeBetOppsMissed.push({ handId: h.id, street: 'preflop', index: threeBet.index });
     }
 
     if (raises.length >= 1 && raises[0].player === 'Hero') {
@@ -322,11 +314,7 @@ export function computeStats(hands) {
       }
     }
 
-    const lastRaise = raises[raises.length - 1];
-    const heroWasAggressor = lastRaise && lastRaise.player === 'Hero';
     const heroSawFlop = h.board.flop.length > 0 && h.heroFoldedOnStreet !== 'preflop';
-    const heroWasCaller =
-      !heroWasAggressor && h.streets.preflop.some(a => a.player === 'Hero' && a.action === 'call') && heroSawFlop;
 
     if (heroSawFlop) s.sawFlop++;
     if (h.board.flop.length && h.reachedShowdown) {
@@ -334,22 +322,18 @@ export function computeStats(hands) {
       if (h.summary.heroResult > 0) s.wonAtShowdown++;
     }
 
-    if (heroSawFlop) {
-      const flopActs = h.streets.flop;
-      if (heroWasAggressor) {
-        s.cbetOpps++;
-        const heroFlopFirstAct = flopActs.find(a => a.player === 'Hero');
-        if (heroFlopFirstAct && heroFlopFirstAct.action === 'bet') s.cbets++;
-      } else if (heroWasCaller && lastRaise) {
-        const aggressor = lastRaise.player;
-        const aggressorBetIdx = flopActs.findIndex(a => a.player === aggressor && a.action === 'bet');
-        if (aggressorBetIdx !== -1) {
-          s.facedCbetOpps++;
-          const heroRespIdx = flopActs.findIndex((a, i) => a.player === 'Hero' && i > aggressorBetIdx);
-          if (flopActs[heroRespIdx] && flopActs[heroRespIdx].action === 'fold') s.foldedToCbet++;
-        }
-      }
+    const cbet = cbetChance(h);
+    if (cbet) {
+      s.cbetOpps++;
+      if (cbet.took) s.cbets++;
+    }
+    const facedCbet = foldToCbetChance(h);
+    if (facedCbet) {
+      s.facedCbetOpps++;
+      if (facedCbet.took) s.foldedToCbet++;
+    }
 
+    if (heroSawFlop) {
       ['flop', 'turn', 'river'].forEach(street => {
         const acts = h.streets[street];
         acts.forEach(a => {

@@ -482,3 +482,11 @@ Choices made while building without the owner present. Each can be changed; say 
   move to `nodejs24.x` and the esbuild bundles target `node24`. This needs AWS provider 6.21 or later, so the provider
   constraint goes from `~> 5.0` to `~> 6.21` (locked at 6.75.0). `terraform validate` passes; the owner runs `init
 -upgrade`, `plan` and `apply` (see `infra/README.md`, "Lambda runtime upgrades").
+- **How 3-bet, c-bet and fold to c-bet count chances (from the owner's report that these three didn't match
+  CoinPoker's own figures):** the rules now live in `src/engine/statChances.js`. A 3-bet chance is Hero's first action
+  after the first raise, facing that one raise only, with chips to re-raise; hands Hero folded before the raise, 4-bet
+  spots and opens Hero could only call all-in no longer count. A limp followed by a re-raise still counts as a 3-bet. A
+  c-bet chance needs Hero to be the last preflop raiser, not all-in, and the flop checked to Hero. A fold to c-bet
+  chance needs the first flop bet to come from the last preflop raiser, Hero not all-in, and no raise before Hero's
+  turn; another player calling the bet before Hero still counts. On the owner's 8,236 hands: 3-bet 5.5% → 9.0%, c-bet
+  29.3% → 37.4%, fold to c-bet 47.2% → 46.1%.
