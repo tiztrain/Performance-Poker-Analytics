@@ -3,6 +3,7 @@ import {
   base64UrlEncode,
   buildAuthorizeUrl,
   buildLogoutUrl,
+  buildRefreshRequestBody,
   buildTokenRequestBody,
   codeChallenge,
   decodeJwtPayload,
@@ -58,6 +59,15 @@ describe('Cognito URLs', () => {
     expect(body.get('grant_type')).toBe('authorization_code');
     expect(body.get('code_verifier')).toBe('v');
     expect(body.get('redirect_uri')).toBe('https://site/');
+  });
+
+  it('builds a refresh request without a secret or redirect', () => {
+    const body = new URLSearchParams(buildRefreshRequestBody({ clientId: base.clientId, refreshToken: 'r' }));
+    expect(body.get('grant_type')).toBe('refresh_token');
+    expect(body.get('refresh_token')).toBe('r');
+    expect(body.get('client_id')).toBe(base.clientId);
+    expect(body.has('client_secret')).toBe(false);
+    expect(body.has('redirect_uri')).toBe(false);
   });
 
   it('builds a logout URL', () => {

@@ -561,3 +561,9 @@ Choices made while building without the owner present. Each can be changed; say 
   days before 1,000 hands are left out. By default it draws the priorities, the biggest costs and pinned leaks;
   buttons above it turn other leaks on or off. Each leak keeps one colour. A pin marker sits on the first day on or
   after the pin date.
+- **Staying signed in (2026-12-28).** The login is kept in `localStorage` with Cognito's refresh token, so it is
+  shared by every tab, survives closing the browser and renews itself in the background every hour, for up to 30 days
+  (`refresh_token_validity` in `infra/auth.tf`). Before, it sat in `sessionStorage` and ended after an hour or when the
+  tab closed, so the header said "Sign in" while you felt signed in. The cost: a script injected into the page could
+  read the refresh token. The site loads no third-party scripts and escapes what it shows. The alternative, staying in
+  `sessionStorage` with refresh, keeps the per-tab sign-in.
