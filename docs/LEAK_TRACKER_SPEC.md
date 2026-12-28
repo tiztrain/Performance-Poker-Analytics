@@ -48,14 +48,14 @@ A detector finds one type of spot. Adding a leak should mean adding one file and
 "Hero's hand class" uses the board at the time of the decision. **Top pair**: a hole card pairs the highest board card. **Underpair**: a pocket
 pair that has not made a set and is below the highest board card.
 
-| id                  | Rule                                                                                                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `weakCallOutsideBb` | Hero's first preflop action is a call of exactly one raise, not in the BB. No pair, no ace, lowest card 9 or below, and either the high card is K/Q or the hand is offsuit |
-| `bbCallLowOffsuit`  | Same, but in the BB: offsuit, no pair, highest card J or below, lowest card 9 or below                                                                                     |
-| `smallPairContinue` | 22-66, underpair, hero calls or raises when facing a postflop bet                                                                                                          |
-| `topPairCallRaise`  | Top pair, hero already bet or raised this street, was raised, and calls                                                                                                    |
-| `topPairCallBigBet` | Top pair, hero has not bet or raised this street, and calls a bet that is all-in, at least 60% of the pot, or costs 10bb or more                                           |
-| `onePairReraise`    | One pair, hero already bet or raised this street, was raised, and raises again                                                                                             |
+| id                  | Rule                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `weakCallOutsideBb` | Hero's first preflop action is a call of exactly one raise, not in the BB. No pair, no ace, lowest card 9 or below, and either the high card is K/Q or the hand is offsuit    |
+| `bbCallLowOffsuit`  | Same, but in the BB: offsuit, no pair, highest card J or below, lowest card 9 or below                                                                                        |
+| `smallPairContinue` | 22-66, underpair, hero calls or raises when facing a postflop bet. Not when hero has a straight, flush or better using a hole card (55 on 8-6-4-7); paired boards still count |
+| `topPairCallRaise`  | Top pair, hero already bet or raised this street, was raised, and calls                                                                                                       |
+| `topPairCallBigBet` | Top pair, hero has not bet or raised this street, and calls a bet that is all-in, at least 60% of the pot, or costs 10bb or more                                              |
+| `onePairReraise`    | One pair, hero already bet or raised this street, was raised, and raises again                                                                                                |
 
 ### 3.2 Frequency detectors (no direct cost)
 
@@ -91,7 +91,8 @@ flop and turn, and use simulation with a fixed seed preflop. Show both figures: 
 
 ### 4.3 Report as a rate
 
-`costPer100 = -100 x total / hands in the period`. This lets different periods be compared.
+`costPer100 = -100 x total / hands in the period`. This lets different periods be compared. The Leaks page shows it as **"Cost per 100 hands"** with losses negative, the same sign as the bb figures (owner's
+decision, 28 Dec 2026).
 
 ### 4.4 Limits to state in the UI
 
@@ -174,19 +175,15 @@ From 5,730 hands, 15 Nov to 28 Dec 2026, all formats, five export files. Small d
 
 **C-bet with no pair:** all 51/259, heads-up in position 36/95, heads-up out of position 5/74, multiway 10/90. **Pair or better:** 162/288.
 
-| Detector            | Spots | Actual bb | Luck-adjusted bb | Mean ± se     | To 18 Dec (3,115 hands) | From 21 Dec (2,615 hands) |
-| ------------------- | ----- | --------- | ---------------- | ------------- | ----------------------- | ------------------------- |
-| `weakCallOutsideBb` | 58    | -161      | -161             | -2.77 ± 1.11  | -137 (50)               | -24 (8)                   |
-| `bbCallLowOffsuit`  | 85    | -169      | -157             | -1.84 ± 1.16  | -108 (57)               | -49 (28)                  |
-| `smallPairContinue` | 33    | -304      | -231             | -7.00 ± 3.25  | -237 (21)               | +6 (12)                   |
-| `topPairCallRaise`  | 21    | +64       | +211             | +10.05 ± 5.94 | +99 (11)                | +112 (10)                 |
-| `topPairCallBigBet` | 22    | +491      | +477             | +21.70 ± 6.28 | +146 (8)                | +332 (14)                 |
-| `onePairReraise`    | 17    | -32       | +23              | +1.34 ± 7.42  | +19 (9)                 | +4 (8)                    |
+Detector targets, from all 8,956 hands, all formats (owner's figures, 28 Dec 2026). Targets for the other detectors are
+added when they are built.
 
-The last two columns are luck-adjusted bb, with spots in brackets.
+| Detector            | Spots | Actual bb | Luck-adjusted bb | Mean ± se    |
+| ------------------- | ----- | --------- | ---------------- | ------------ |
+| `smallPairContinue` | 39    | -274.8    | about -201       | -5.16 ± 2.97 |
+| `weakCallOutsideBb` | 93    | -56.8     | about -119       | -1.28 ± 0.83 |
 
-**Expected outcome:** `smallPairContinue` is Fixed. `bbCallLowOffsuit` (Possible) and `weakCallOutsideBb` (Likely) are the measured priorities. Both top-pair
-detectors are "Not a problem". `onePairReraise` is Collecting.
+**Expected outcome:** both are Possible (a loss of 1 to 2 standard errors: 1.7 and 1.5).
 
 **Parser checks:** in every hand, money in equals money collected. Uploading the same file twice changes nothing.
 

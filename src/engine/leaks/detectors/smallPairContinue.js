@@ -1,8 +1,21 @@
-// Calling or raising a bet after the flop with 22-66 when it is an underpair: no set, and below
-// the highest board card. The first such decision in the hand is the spot.
+// Calling or raising a bet after the flop with 22-66 when it is an underpair: no set, below the
+// highest board card, and no straight, flush or better made with a hole card (55 on 8-6-4-7 is a
+// straight, not an underpair). Paired boards still count. The first such decision in the hand is
+// the spot.
 
-import { parseCard } from '../../cards.js';
+import { HAND_NAMES, bestHand, compareEval, parseCard } from '../../cards.js';
 import { POSTFLOP_STREETS, boardOn, heroFacingBet, heroHoleCards } from '../spots.js';
+
+const STRAIGHT = HAND_NAMES.indexOf('Straight');
+
+// True when Hero's best five cards are a straight or better and beat what the board alone makes,
+// so a hole card plays in it.
+function madeStrongHand(heroCards, board) {
+  const hero = bestHand(heroCards, board);
+  if (!hero || hero.category < STRAIGHT) return false;
+  const boardOnly = board.length === 5 ? bestHand([], board) : null;
+  return !boardOnly || compareEval(hero, boardOnly) > 0;
+}
 
 export default {
   id: 'smallPairContinue',
@@ -13,11 +26,13 @@ export default {
     const cards = heroHoleCards(hand);
     if (!cards || !cards.pair || cards.high > 6) return null;
     for (const street of POSTFLOP_STREETS) {
-      const board = boardOn(hand, street).filter(Boolean).map(parseCard);
+      const boardCards = boardOn(hand, street).filter(Boolean);
+      const board = boardCards.map(parseCard);
       if (board.length < 3) return null;
       if (board.some(c => c.rank === cards.high)) return null; // a set from here on
       const topBoard = Math.max(...board.map(c => c.rank));
       if (cards.high >= topBoard) continue;
+      if (madeStrongHand(hand.heroCards, boardCards)) return null; // made a straight or better
       const acts = hand.streets[street];
       for (let index = 0; index < acts.length; index++) {
         const a = acts[index];

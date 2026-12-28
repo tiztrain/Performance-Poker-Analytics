@@ -102,6 +102,50 @@ describe('smallPairContinue', () => {
     expect(smallPairContinue.find(h)).toEqual({ street: 'turn', index: 1 });
   });
 
+  it('leaves out a straight or flush made with a hole card, but keeps paired boards', () => {
+    // 55 on 8-6-4, then a 7 on the turn makes a straight: the turn call is not an underpair spot.
+    const straight = hand('5s 5d', [
+      ...pre,
+      '*** FLOP *** [8c 6d 4h]',
+      'p4: checks',
+      'Hero: checks',
+      '*** TURN *** [8c 6d 4h] [7s]',
+      'p4: bets 1,000',
+      'Hero: calls 1,000',
+    ]);
+    expect(smallPairContinue.find(straight)).toBe(null);
+    // 44 with the four of spades, and the turn brings a fourth spade: a flush.
+    const flush = hand('4s 4d', [
+      ...pre,
+      '*** FLOP *** [Ks 9s 2s]',
+      'p4: checks',
+      'Hero: checks',
+      '*** TURN *** [Ks 9s 2s] [Js]',
+      'p4: bets 1,000',
+      'Hero: calls 1,000',
+    ]);
+    expect(smallPairContinue.find(flush)).toBe(null);
+    // 55 on K-K-8: two pair using the board's pair, still an underpair spot.
+    const paired = hand('5s 5d', [...pre, '*** FLOP *** [Kc Kd 8h]', 'p4: bets 600', 'Hero: calls 600']);
+    expect(smallPairContinue.find(paired)).toEqual({ street: 'flop', index: 1 });
+  });
+
+  it('still counts a board straight that Hero’s cards do not improve', () => {
+    const boardStraight = hand('3s 3d', [
+      ...pre,
+      '*** FLOP *** [Tc 9d 8h]',
+      'p4: checks',
+      'Hero: checks',
+      '*** TURN *** [Tc 9d 8h] [7s]',
+      'p4: checks',
+      'Hero: checks',
+      '*** RIVER *** [Tc 9d 8h 7s] [6c]',
+      'p4: bets 1,000',
+      'Hero: calls 1,000',
+    ]);
+    expect(smallPairContinue.find(boardStraight)).toEqual({ street: 'river', index: 1 });
+  });
+
   it('leaves out a set, 77 and up, folds, and betting when not facing a bet', () => {
     const flopBet = cards => hand(cards, [...pre, '*** FLOP *** [Kc 5d 2h]', 'p4: bets 600', 'Hero: calls 600']);
     expect(smallPairContinue.find(flopBet('5s 5c'))).toBe(null);
