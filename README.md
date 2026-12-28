@@ -126,6 +126,14 @@ infrastructure-as-code for hosting.
   spots show what you did, the pot odds and the flag, and you mark yourself. Drilled
   hands come back after 1, 3, 7 and 21 days while you keep getting them right, and
   after 1 day when you don't.
+- **Leaks (Study > Leaks):** looks across every saved hand of one format for common
+  mistakes, each found by its own rule: calling a raise with a weak hand outside the big
+  blind, and continuing against a bet with 22-66 as an underpair. For each it lists the
+  spots, how many won and lost, and the **Measured cost vs folding**: what you got back
+  at the end of the hand minus what you put in from that decision on, so chips already
+  in the pot don't count against the decision. **See the hands** opens them in the usual
+  hand table, biggest loss first, with the wins too. The costs are not yet adjusted for
+  all-in luck, and "compared with folding" doesn't prove the play was best.
 - **Discuss with Claude (optional):** when the site is set up for it (see
   `infra/README.md`), a **Discuss with Claude** button next to every Copy for Claude
   button opens a chat about that hand inside the app. You need to be signed in; free
@@ -285,6 +293,8 @@ src/
     races.js       preflop coinflip/dominated-pair heuristic - depends on cards.js
     grouping.js    group hands by tournament, sort/date by real timestamp - depends on format.js
     stats.js       the big Hero-stat aggregator (VPIP, PFR, 3-bet, c-bet, WTSD, ...) - depends on cards.js, races.js
+    leaks/         leak tracker: cost.js (cost of one decision), leaks.js (runs every file in
+                   detectors/), spots.js (helpers detectors share), detectors/ (one file per leak)
   render/
     format.js, chart.js, statGrid.js, table.js, dayCompare.js, results.js, account.js
     (DOM string-building and event binding; results.js is the stateful orchestrator)

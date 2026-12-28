@@ -235,7 +235,8 @@ The full spec, with the owner's decisions of 28 Dec 2026, is in [`LEAK_TRACKER_S
 section 10 gives the build order. Logic lives in `src/engine/leaks/`.
 
 **Done:** step 1 (c-bet and 3-bet chance counts, #50 and #51), step 3 (cost of a decision, `engine/leaks/cost.js`).
-Step 2 (saved hands) was already built.
+Step 2 (saved hands) was already built. Step 4: detector interface (one file per detector in
+`engine/leaks/detectors/`), `weakCallOutsideBb`, `smallPairContinue`, and a plain **Leaks** tab under Study.
 
 **Backlog:** export of saved hands.
 
@@ -513,3 +514,9 @@ Choices made while building without the owner present. Each can be changed; say 
   Chips handed back as an uncalled bet always come off the "put in from here" figure, since they belong to Hero's last
   bet or raise, which can't come before the decision. The Play quality figure is now labelled "Estimated mistake cost"
   so the two aren't confused.
+- **Leak tracker page (step 4):** the Leaks tab sits under Study and opens on the format with the most hands; "All
+  formats (blended)" is offered and labelled. A detector's `find` returns `{ street, index }` (the action's place in
+  that street) rather than the spec's `{ handId, actionIndex }`, because actions are stored per street. Amounts are
+  always in bb, whatever the bb/chips toggle says, since a total across blind levels only makes sense in bb.
+  `smallPairContinue` stops at Hero's first fold and counts both calls and raises against a bet, including a raise of
+  Hero's own bet. "See the hands" reuses the existing hand table, with each row tagged with its decision's cost.

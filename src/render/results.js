@@ -18,6 +18,7 @@ import { createBluffsController } from './bluffsView.js';
 import { createQualityController } from './qualityView.js';
 import { createTrendsController } from './trendsView.js';
 import { createJournalController } from './journalView.js';
+import { createLeaksController } from './leaksView.js';
 import { bindTargetEditors, targetsPageHtml } from './statGrid.js';
 
 export function renderResults(allHands) {
@@ -37,6 +38,7 @@ export function renderResults(allHands) {
   const quality = createQualityController(allHands);
   const trends = createTrendsController(allHands, { quality, allIns });
   const journal = createJournalController(allHands, { quality, allIns });
+  const leaks = createLeaksController(allHands);
 
   // Tournament selection persists by the group's unique key (name+tournamentId, not
   // name alone - recurring tournaments reuse the same display name every occurrence)
@@ -87,6 +89,7 @@ export function renderResults(allHands) {
     if (group === 'study') {
       return [
         ['review', 'Review queue'],
+        ['leaks', 'Leaks'],
         ['quiz', 'Hand-reading quiz (' + quiz.itemCount + ')'],
         ['bluffs', 'Bluffs'],
         ['pushfold', 'Push/fold (' + pushFold.spotCount + ')'],
@@ -284,6 +287,12 @@ export function renderResults(allHands) {
     if (activeView === 'quality') {
       container.innerHTML = viewToggleHtml() + '<div id="quality-mount"></div>';
       quality.render(document.getElementById('quality-mount'));
+      bindBars();
+      return;
+    }
+    if (activeView === 'leaks') {
+      container.innerHTML = viewToggleHtml() + '<div id="leaks-mount"></div>';
+      leaks.render(document.getElementById('leaks-mount'));
       bindBars();
       return;
     }

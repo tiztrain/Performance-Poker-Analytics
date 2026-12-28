@@ -97,6 +97,10 @@ Data flows one way:
 - **`index.html`** contains all the CSS, inline in a `<style>` block, including the color variables the render code
   references. There are no separate stylesheets.
 
+The leak tracker lives in `src/engine/leaks/` (spec: `docs/LEAK_TRACKER_SPEC.md`). Each file in
+`engine/leaks/detectors/` is one detector, picked up by `import.meta.glob` in `leaks.js`, so adding a leak means
+adding one file. Its page is `render/leaksView.js`.
+
 Two files are named `format.js`: `engine/format.js` classifies tournament formats; `render/format.js` formats money and
 cards. Stat targets live in `engine/targets.js`.
 

@@ -84,7 +84,9 @@ export function chartAndTableSkeletonHtml(showChart) {
   );
 }
 
-export function bindChartAndTable(hands, mountEl) {
+// `rowNote(hand)`, if given, returns extra HTML for the Hand cell (the Leaks tab uses it to show
+// a decision's measured cost).
+export function bindChartAndTable(hands, mountEl, { rowNote } = {}) {
   const stats = computeStats(hands);
   const s = stats;
   const flaggedMap = new Map(s.raw.bigCalls.map(b => [b.handId, b]));
@@ -461,6 +463,7 @@ export function bindChartAndTable(hands, mountEl) {
         '<td class="mono">#' +
         h.id +
         flagTags +
+        (rowNote ? rowNote(h) : '') +
         (mountEl.dataset.multi === '1' ? '<br>' + tourneyNote : '') +
         '</td>' +
         '<td class="cards">' +
