@@ -7,7 +7,8 @@
 //   id, width (pixels), xLabels: [string per point],
 //   series: [{ name, color, values: [number | null], kind: 'line' | 'dots' }],
 //   band: { min, max } | null, zero: bool (draw a y = 0 line), include: [values the y-axis must span],
-//   yFmt(v) -> string, tooltip(i) -> html, table: { headers: [], rows: [[]] }
+//   yFmt(v) -> string, tooltip(i) -> html, table: { headers: [], rows: [[]] },
+//   markers: [{ index, label, color }] (optional dashed vertical lines, e.g. when a leak was pinned)
 // }
 
 // Validated with the dataviz palette checker against the panel colour (#0f2419): gold for the main
@@ -86,6 +87,31 @@ export function lineChartHtml(spec) {
   if (spec.zero && yMin < 0 && yMax > 0) {
     svg += '<line class="trend-zero" x1="' + M.l + '" x2="' + (W - M.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
   }
+  (spec.markers || []).forEach(m => {
+    const mx = x(m.index);
+    svg +=
+      '<line class="trend-marker" x1="' +
+      mx +
+      '" x2="' +
+      mx +
+      '" y1="' +
+      M.t +
+      '" y2="' +
+      (H - M.b) +
+      '" stroke="' +
+      m.color +
+      '"/>' +
+      // The label sits to the right of the line, or to its left near the right edge.
+      '<text class="trend-axis" x="' +
+      (mx > W - M.r - 60 ? mx - 4 : mx + 4) +
+      '" y="' +
+      (M.t + 10) +
+      '" text-anchor="' +
+      (mx > W - M.r - 60 ? 'end' : 'start') +
+      '">' +
+      m.label +
+      '</text>';
+  });
   spec.series.forEach(s => {
     if (s.kind === 'dots') {
       s.values.forEach((v, i) => {

@@ -1461,6 +1461,22 @@
         stroke-width: 1;
         stroke-dasharray: 3 3;
       }
+      .leak-tops {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 18px;
+        margin-top: 18px;
+      }
+      .leak-tops > .panel {
+        margin-top: 0;
+      }
+      .leak-tops + .panel {
+        margin-top: 18px;
+      }
+      .trend-marker {
+        stroke-width: 1.5;
+        stroke-dasharray: 4 3;
+      }
       .trend-axis {
         fill: var(--text-faint);
         font-family: var(--mono);

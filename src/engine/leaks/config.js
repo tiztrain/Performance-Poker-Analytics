@@ -13,6 +13,10 @@ export const LEAK_CONFIG = {
   weights: { unproven: 0.25, possible: 0.6, likely: 1.0 },
   // The number of top leaks shown as priorities.
   maxPriorities: 3,
+  // The progress charts' rolling window: each day's point covers the last this many hands.
+  progressWindow: 1000,
+  // How many leaks "Biggest cost" lists: ranked by recent bb lost alone, whatever the confidence.
+  maxBiggest: 3,
   // How many leaks the user can pin to focus on.
   maxFocus: 2,
   // Fixed: was Possible or Likely in the hands before the recent window, and the recent window has

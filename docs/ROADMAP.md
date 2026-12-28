@@ -241,6 +241,11 @@ luck adjustment (`engine/leaks/luck.js`), confidence (`confidence.js`), ranking 
 `config.js`. Step 6: the other four measured detectors, the two c-bet frequency detectors, trend and the Fixed
 list. Step 7: focus on up to two pinned leaks (`engine/leaks/focus.js`), and page polish. All seven steps are done.
 
+**After the spec (owner's request of 28 Dec 2026):** a **Biggest cost right now** panel beside "What to work on
+first" (top three by recent bb lost alone), and a **Leaks over time** chart (`engine/leaks/progress.js`): one line per
+leak, rolling over the last 1,000 hands, with spot counts and pin markers. Next: an **Analyse biggest areas for
+improvement** button, where Claude suggests new leaks as rules the app checks on every hand.
+
 **Backlog:** export of saved hands.
 
 ## 6. Build order
@@ -549,3 +554,10 @@ Choices made while building without the owner present. Each can be changed; say 
   in one file or several and on any device; the panel also shows the count since the leak was picked (from that
   local date). Pins (`leakFocus.v1`) sync with the usual three-way merge. Polish: "1 spot" not "1 spots", shorter
   trend text.
+- **Leak progress and biggest cost:** "Biggest cost right now" ranks by luck-adjusted bb lost per 100 hands over the
+  recent window alone, with no confidence weighting and no minimum spots, so a rare leak with one big loss can show
+  there; its confidence is printed beside it. The chart has one point per day of play (by tournament start), each the
+  last 1,000 hands up to that day (`progressWindow` in `config.js`), so every point covers the same number of hands;
+  days before 1,000 hands are left out. By default it draws the priorities, the biggest costs and pinned leaks;
+  buttons above it turn other leaks on or off. Each leak keeps one colour. A pin marker sits on the first day on or
+  after the pin date.
