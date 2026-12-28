@@ -133,7 +133,7 @@ export function createLeaksController(allHands) {
       '</b></div>' +
       (note ? '<div class="quiz-intro">' + note + '</div>' : '') +
       '<div class="table-scroll"><table class="hand-table"><thead><tr><th>Leak</th><th>Confidence</th><th>Spots</th>' +
-      '<th>Actual</th><th>Luck-adjusted</th><th>Per spot (± se)</th><th>bb lost per 100 hands</th><th></th></tr>' +
+      '<th>Actual</th><th>Luck-adjusted</th><th>Per spot (± se)</th><th>Cost per 100 hands</th><th></th></tr>' +
       '</thead><tbody>' +
       rows
         .map(
@@ -154,7 +154,7 @@ export function createLeaksController(allHands) {
             signed(l.confidence.mean, 2) +
             (l.confidence.se === null ? '' : ' ± ' + l.confidence.se.toFixed(2)) +
             '</td><td class="mono">' +
-            (l.costPer100 === null ? '–' : l.costPer100.toFixed(1)) +
+            (l.costPer100 === null ? '–' : signed(-l.costPer100)) +
             '</td><td>' +
             seeButton(l) +
             '</td></tr>',
@@ -171,8 +171,7 @@ export function createLeaksController(allHands) {
       handCount.toLocaleString() +
       ' hands: what you got back at the end of the hand minus what you put in from that decision on. ' +
       '<b>Luck-adjusted</b> replaces an all-in’s result with its expected value when every hand was shown; ' +
-      'confidence and ranking use it. Positive amounts made money compared with folding; in the last column a ' +
-      'negative figure means won.</div>' +
+      'confidence and ranking use it. Positive amounts made money compared with folding; losses are negative.</div>' +
       tableHtml('Priorities', leaks.priorities) +
       tableHtml('Other losing spots', leaks.others, 'Losing overall, but not among the top three over recent hands.') +
       tableHtml('Not a problem', leaks.notALeak, 'Break-even or better on average.') +

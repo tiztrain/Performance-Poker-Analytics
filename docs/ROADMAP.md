@@ -528,3 +528,8 @@ Choices made while building without the owner present. Each can be changed; say 
   over the recent window but still loses over all hands is listed under "Other losing spots", not ranked; the Fixed
   list and trends come in step 6. If every spot lost exactly the same amount (standard error 0) it counts as Likely.
   The recent window can be set to 1,000, 2,500 (default), 5,000 or all hands.
+- **smallPairContinue and made hands (owner's fix, 28 Dec 2026):** a pair that makes a straight, flush or better with a
+  hole card is no longer an underpair spot (55 on 8-6-4-7). The check compares Hero's best five cards with the
+  board's own on the river, so a straight on the board that Hero's cards don't improve still counts. Once such a hand
+  is made, later streets of that hand aren't checked. The Leaks table's last column is now "Cost per 100 hands",
+  with losses negative.
