@@ -236,7 +236,9 @@ section 10 gives the build order. Logic lives in `src/engine/leaks/`.
 
 **Done:** step 1 (c-bet and 3-bet chance counts, #50 and #51), step 3 (cost of a decision, `engine/leaks/cost.js`).
 Step 2 (saved hands) was already built. Step 4: detector interface (one file per detector in
-`engine/leaks/detectors/`), `weakCallOutsideBb`, `smallPairContinue`, and a plain **Leaks** tab under Study.
+`engine/leaks/detectors/`), `weakCallOutsideBb`, `smallPairContinue`, and a plain **Leaks** tab under Study. Step 5:
+luck adjustment (`engine/leaks/luck.js`), confidence (`confidence.js`), ranking (`leaks.js`), thresholds in
+`config.js`.
 
 **Backlog:** export of saved hands.
 
@@ -520,3 +522,9 @@ Choices made while building without the owner present. Each can be changed; say 
   always in bb, whatever the bb/chips toggle says, since a total across blind levels only makes sense in bb.
   `smallPairContinue` stops at Hero's first fold and counts both calls and raises against a bet, including a raise of
   Hero's own bet. "See the hands" reuses the existing hand table, with each row tagged with its decision's cost.
+- **Leak tracker luck, confidence and ranking (step 5):** luck is taken out of every all-in before the river where all
+  remaining hands were shown, including multiway ones with side pots (the spec says heads-up), using the All-in EV
+  tab's maths. Standard error uses the sample standard deviation (dividing by n − 1). A leak that has stopped losing
+  over the recent window but still loses over all hands is listed under "Other losing spots", not ranked; the Fixed
+  list and trends come in step 6. If every spot lost exactly the same amount (standard error 0) it counts as Likely.
+  The recent window can be set to 1,000, 2,500 (default), 5,000 or all hands.

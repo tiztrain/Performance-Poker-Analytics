@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseHand } from '../src/engine/parser.js';
 import { DETECTORS, findLeaks, runDetector } from '../src/engine/leaks/leaks.js';
+import { confidenceOf, meanAndSe } from '../src/engine/leaks/confidence.js';
 import weakCallOutsideBb from '../src/engine/leaks/detectors/weakCallOutsideBb.js';
 import smallPairContinue from '../src/engine/leaks/detectors/smallPairContinue.js';
 
@@ -134,11 +135,176 @@ describe('runDetector', () => {
     const r = runDetector(weakCallOutsideBb, [won, other, lost]);
     expect(r.n).toBe(2);
     expect(r.spots.map(s => s.handId)).toEqual([lost.id, won.id]);
-    expect(r.spots[0].costBB).toBeCloseTo(-3);
-    expect(r.spots[1].costBB).toBeCloseTo(5); // 1,600 back for 600 in
-    expect(r.totalBB).toBeCloseTo(2);
+    expect(r.spots[0].actualBB).toBeCloseTo(-3);
+    expect(r.spots[1].actualBB).toBeCloseTo(5); // 1,600 back for 600 in
+    expect(r.spots[1].adjustedBB).toBeCloseTo(5); // no all-in, nothing to adjust
+    expect(r.adjustedBB).toBeCloseTo(2);
     expect(r).toMatchObject({ wins: 1, losses: 1 });
     expect(r.costPer100).toBeCloseTo((-100 * 2) / 3);
-    expect(findLeaks([won, other, lost]).map(x => x.detector.id)).toEqual(['smallPairContinue', 'weakCallOutsideBb']);
+    expect(r.confidence.level).toBe('collecting');
+    expect(findLeaks([won, other, lost]).all.map(x => x.detector.id)).toEqual([
+      'smallPairContinue',
+      'weakCallOutsideBb',
+    ]);
+  });
+});
+
+describe('luck adjustment', () => {
+  // Hero calls an open with K9s, flops a flush draw and gets it in against a shown overpair.
+  // The flush comes on the river, so Hero wins: actual result from the call is large, but with
+  // the luck taken out the call is worth Hero's equity share of the pot.
+  function flopAllIn(river) {
+    const won = river === '2s';
+    return hand('Ks 9s', [
+      'p4: raises 400 to 600',
+      'p1: folds',
+      'p2: folds',
+      'Hero: calls 600',
+      '*** FLOP *** [As 7s 3d]',
+      'Hero: checks',
+      'p4: bets 700',
+      'Hero: ALLIN 9,375',
+      'p4: calls 8,675',
+      '*** TURN *** [As 7s 3d] [Jc]',
+      `*** RIVER *** [As 7s 3d Jc] [${river}]`,
+      '*** SHOWDOWN ***',
+      'Hero: shows [Ks 9s] (a flush, Ace high)',
+      'p4: shows [Ah Ad] (three of a kind, Aces)',
+      won ? 'Hero collected 20,350 from pot' : 'p4 collected 20,350 from pot',
+      '*** SUMMARY ***',
+      'Total pot 20,350',
+    ]);
+  }
+
+  it('replaces an all-in’s actual result with its expected value, so winning and losing runouts match', () => {
+    const win = runDetector(weakCallOutsideBb, [flopAllIn('2s')]).spots[0];
+    const lose = runDetector(weakCallOutsideBb, [flopAllIn('2c')]).spots[0];
+    expect(win.luckAdjusted).toBe(true);
+    expect(win.actualBB).toBeCloseTo((20350 - 9975) / 200);
+    expect(lose.actualBB).toBeCloseTo(-9975 / 200);
+    // Same decision, same cards before the river: the same luck-adjusted figure either way.
+    expect(win.adjustedBB).toBeCloseTo(lose.adjustedBB, 6);
+    expect(win.adjustedBB).toBeGreaterThan(lose.actualBB);
+    expect(win.adjustedBB).toBeLessThan(win.actualBB);
+  });
+});
+
+describe('confidence', () => {
+  const fill = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+
+  it('labels by spots, sign and standard errors', () => {
+    expect(confidenceOf(fill(19, () => -5)).level).toBe('collecting');
+    expect(confidenceOf(fill(20, i => (i % 2 ? 3 : -1))).level).toBe('notALeak');
+    // Mean -1, sd about 10.3: se about 2.3, so the loss is under one standard error.
+    expect(confidenceOf(fill(20, i => (i % 2 ? 9 : -11))).level).toBe('unproven');
+    // Mean -1, se about 0.69: about 1.45 standard errors.
+    expect(confidenceOf(fill(20, i => (i % 2 ? 2 : -4))).level).toBe('possible');
+    // Mean -1, se about 0.23: over two standard errors.
+    expect(confidenceOf(fill(20, i => (i % 2 ? 0 : -2))).level).toBe('likely');
+  });
+
+  it('works out the mean and standard error', () => {
+    const s = meanAndSe([1, 2, 3, 4]);
+    expect(s.mean).toBe(2.5);
+    expect(s.se).toBeCloseTo(Math.sqrt(5 / 3) / 2);
+  });
+});
+
+describe('ranking', () => {
+  // Stand-in detectors that pick hands by their position in the list, with a stand-in for the
+  // result of each spot, so the ranking rules can be tested without building real hands.
+  const hands = Array.from({ length: 100 }, () =>
+    hand('7c 2d', ['p4: folds', 'p1: folds', 'p2: folds', 'Hero: folds']),
+  ).map((h, i) => ({
+    ...h,
+    timeStr: '20:' + String(Math.floor(i / 60)).padStart(2, '0') + ':' + String(i % 60).padStart(2, '0'),
+  }));
+  const results = new Map(); // handId -> bb result of the spot
+  function detector(id, pick, value) {
+    return {
+      id,
+      title: id,
+      costType: 'measured',
+      advice: '',
+      find(h) {
+        const i = hands.indexOf(h);
+        if (!pick(i)) return null;
+        results.set(id + h.id, value(i));
+        return { street: 'preflop', index: 5 };
+      },
+    };
+  }
+  // The real cost of a fold is 0, so these tests feed in the result through the luck stand-in:
+  // a spot's luck-adjusted figure is its cost (0) minus the luck.
+  let current = null;
+  const luck = h => ({ chips: -results.get(current + h.id) * h.bb, adjusted: true });
+  function run(detectors, recentHands) {
+    return findLeaks(hands, {
+      detectors: detectors.map(d => ({ ...d, find: h => ((current = d.id), d.find(h)) })),
+      luck,
+      recentHands,
+    });
+  }
+
+  it('ranks by recent cost times confidence weight, and sorts leaks into their sections', () => {
+    const r = run(
+      [
+        detector(
+          'likelyBig',
+          i => i < 40,
+          i => (i % 2 ? -1 : -3),
+        ), // mean -2, tight: likely
+        detector(
+          'possibleSmall',
+          i => i < 40,
+          i => (i % 2 ? 3 : -5),
+        ), // mean -1, about 1.6 standard errors: possible
+        detector(
+          'fine',
+          i => i < 40,
+          () => 1,
+        ),
+        detector(
+          'few',
+          i => i < 5,
+          () => -10,
+        ),
+      ],
+      0,
+    );
+    expect(r.priorities.map(x => x.detector.id)).toEqual(['likelyBig', 'possibleSmall']);
+    expect(r.priorities[0].priority).toBeCloseTo(((100 * 80) / 100) * 1.0); // 80bb lost over 100 hands
+    expect(r.priorities[1].priority).toBeCloseTo(((100 * 40) / 100) * 0.6);
+    expect(r.notALeak.map(x => x.detector.id)).toEqual(['fine']);
+    expect(r.collecting.map(x => x.detector.id)).toEqual(['few']);
+    expect(r.others).toEqual([]);
+  });
+
+  it('uses only recent hands for cost, so a leak that stopped losing drops out of the priorities', () => {
+    // Lost in the first 60 hands, then broke even in the last 40.
+    const fixedLater = detector(
+      'fixedLater',
+      () => true,
+      i => (i < 60 ? (i % 2 ? -1 : -3) : 0),
+    );
+    const r = run([fixedLater], 40);
+    expect(r.recentHands).toBe(40);
+    const leak = r.all[0];
+    expect(leak.confidence.level).not.toBe('notALeak'); // all hands still show the loss
+    expect(leak.recentSpots).toBe(40);
+    expect(leak.recentCostPer100).toBeCloseTo(0);
+    expect(r.priorities).toEqual([]);
+    expect(r.others.map(x => x.detector.id)).toEqual(['fixedLater']);
+  });
+
+  it('shows at most three priorities', () => {
+    const ds = ['a', 'b', 'c', 'd'].map((id, k) =>
+      detector(
+        id,
+        i => i < 40,
+        i => (i % 2 ? -1 : -3) - k,
+      ),
+    );
+    expect(run(ds, 0).priorities.map(x => x.detector.id)).toEqual(['d', 'c', 'b']);
   });
 });
