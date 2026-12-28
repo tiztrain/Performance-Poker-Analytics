@@ -3,7 +3,8 @@
 // saved data in localStorage syncs as one settings snapshot, merged key by key:
 // - Quiz answers: combined from both sides (an answer is never lost).
 // - Review queue: reviewed marks combined; for each hand's drill, the further-along schedule wins.
-// - Everything else (targets, ranges, quiz settings, pinned leaks): a three-way merge against the snapshot
+// - Everything else (targets, ranges, quiz settings, pinned leaks, tracked AI
+//   suggestions): a three-way merge against the snapshot
 //   from the last sync. If only one side changed it since then, that side wins; if both did, this
 //   device's version wins (it's the one in use now).
 // - ICM payouts and the day journal: the same three-way merge, but per tournament or per day, so
@@ -19,6 +20,7 @@ export const SYNC_KEYS = [
   'icmPayouts.v1',
   'dayJournal.v1',
   'leakFocus.v1',
+  'aiLeaks.v1',
 ];
 
 export function snapshot(storage) {

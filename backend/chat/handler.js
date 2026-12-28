@@ -23,6 +23,7 @@ const config = {
   model: env.CHAT_MODEL || 'claude-opus-5-5',
   budgetMicros: Math.round(Number(env.MONTHLY_BUDGET_USD || 10) * 1e6),
   limits: { free: Number(env.FREE_DAILY_LIMIT || 3), full: Number(env.FULL_DAILY_LIMIT || 30) },
+  analyseLimits: { free: Number(env.FREE_DAILY_ANALYSES || 1), full: Number(env.FULL_DAILY_ANALYSES || 3) },
 };
 
 // The API key is read once per Lambda instance from SSM Parameter Store (encrypted at rest),
@@ -44,7 +45,8 @@ async function askAnthropic(request) {
     ...request,
     // Low effort keeps replies inside API Gateway's 30-second limit; chat-style review does
     // well at low effort.
-    output_config: { effort: 'low' },
+    // An analysis adds its JSON format here too (structured outputs).
+    output_config: { effort: 'low', ...(request.output_config || {}) },
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
   });
@@ -53,7 +55,13 @@ async function askAnthropic(request) {
     .map(b => b.text)
     .join('\n')
     .trim();
-  return { text, usage: response.usage, model: response.model, refused: response.stop_reason === 'refusal' };
+  return {
+    text,
+    usage: response.usage,
+    model: response.model,
+    refused: response.stop_reason === 'refusal',
+    stopReason: response.stop_reason,
+  };
 }
 
 const store = {

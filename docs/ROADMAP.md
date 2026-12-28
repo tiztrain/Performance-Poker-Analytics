@@ -243,8 +243,9 @@ list. Step 7: focus on up to two pinned leaks (`engine/leaks/focus.js`), and pag
 
 **After the spec (owner's request of 28 Dec 2026):** a **Biggest cost right now** panel beside "What to work on
 first" (top three by recent bb lost alone), and a **Leaks over time** chart (`engine/leaks/progress.js`): one line per
-leak, rolling over the last 1,000 hands, with spot counts and pin markers. Next: an **Analyse biggest areas for
-improvement** button, where Claude suggests new leaks as rules the app checks on every hand.
+leak, rolling over the last 1,000 hands, with spot counts and pin markers. Then an **Analyse biggest areas for
+improvement** button (`engine/leaks/rules.js`, `engine/leaks/analyse.js`, `mode: 'analyse'` on the chat Lambda):
+Claude suggests new leaks as rules the app checks on every hand; the user tracks the ones that hold up.
 
 **Backlog:** export of saved hands.
 
@@ -567,3 +568,13 @@ Choices made while building without the owner present. Each can be changed; say 
   tab closed, so the header said "Sign in" while you felt signed in. The cost: a script injected into the page could
   read the refresh token. The site loads no third-party scripts and escapes what it shows. The alternative, staying in
   `sessionStorage` with refresh, keeps the per-tab sign-in.
+- **Analyse biggest areas for improvement (2026-12-28).** It runs on the existing chat Lambda (`mode: 'analyse'`), so
+  no new AWS resources: the same login, monthly budget and spend alerts, with its own daily limit (1 a day on a free
+  account, 3 on the full tier; `FREE_DAILY_ANALYSES`, `FULL_DAILY_ANALYSES`). Claude gets the leak table, stats and up
+  to 30 hands (the 20 biggest losses where Hero put chips in, plus 10 spread over time), about 60,000 characters, and
+  answers in a fixed JSON shape (structured outputs). Each rule is checked again in the browser and measured on every
+  hand of the format on screen with the usual cost, luck adjustment and confidence. A suggestion "holds up" when it is
+  losing with Possible or Likely confidence. Rules can only describe decisions where folding was an option (any
+  preflop action, postflop only facing a bet), because the cost is measured against folding; anything else is an idea
+  to study. The latest analysis and the tracked rules are saved under `aiLeaks.v1` and synced. The request has to
+  finish inside API Gateway's 30 seconds; if it times out, the next step is to run it in the background and poll.

@@ -8,8 +8,17 @@
 //
 // All-in luck needs equity sums (engine/allInEv.js), so it is worked out once per visit, in
 // slices with a progress bar, only for hands that some detector picks out.
+//
+// "Analyse biggest areas for improvement" (shown when the chat backend is set up) sends the leak
+// table, stats and a sample of hands to Claude through our own API, which holds the key. Each
+// suggestion comes back as a rule (engine/leaks/rules.js) that is measured here on every hand; the
+// user picks which to track, and tracked ones join the ranking, the tables and the chart.
 
 import { DETECTORS, findLeaks } from '../engine/leaks/leaks.js';
+import { analysisContext, createAiLeakStore, readSuggestions, ruleId } from '../engine/leaks/analyse.js';
+import { describeRule, ruleDetector } from '../engine/leaks/rules.js';
+import { chatEnabled, requestAnalysis } from './chatPanel.js';
+import { accessToken, authEnabled, login } from '../auth/session.js';
 import { allInLuck } from '../engine/leaks/luck.js';
 import { CONFIDENCE_LABELS, CONFIDENCE_SHOWN_AS } from '../engine/leaks/confidence.js';
 import { LEAK_CONFIG } from '../engine/leaks/config.js';
@@ -33,7 +42,18 @@ const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 // validator against the panel colour (#0f2419): all checks pass.
 const LEAK_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 const MEASURED = DETECTORS.filter(d => d.costType === 'measured');
-const leakColor = id => LEAK_COLORS[MEASURED.findIndex(d => d.id === id) % LEAK_COLORS.length];
+// Tracked AI suggestions come after the built-in leaks, in the order they were tracked.
+const leakColor = id => {
+  const ids = [...MEASURED.map(d => d.id), ...aiStore.load().tracked.map(t => t.id)];
+  return LEAK_COLORS[Math.max(0, ids.indexOf(id)) % LEAK_COLORS.length];
+};
+const escapeHtml = s =>
+  String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// A detector from a rule the model wrote: its text is shown escaped, never as HTML.
+const aiDetector = (id, rule) => {
+  const d = ruleDetector(id, rule);
+  return { ...d, title: escapeHtml(d.title), advice: escapeHtml(d.advice) };
+};
 
 function browserStorage() {
   try {
@@ -44,6 +64,7 @@ function browserStorage() {
 }
 const targetStore = createTargetStore(browserStorage());
 const focusStore = createFocusStore(browserStorage());
+const aiStore = createAiLeakStore(browserStorage());
 
 export function createLeaksController(allHands) {
   const byFormat = new Map(FORMAT_ORDER.map(f => [f, []]));
@@ -57,6 +78,8 @@ export function createLeaksController(allHands) {
   let luckById = null; // hand ID -> all-in luck, once worked out
   let working = false;
   let liveMount = null;
+  let analysing = false;
+  let analyseStatus = '';
   let shownLines = null; // leak IDs drawn on the progress chart; null = the default set
   const cache = new Map();
   const progressCache = new Map();
@@ -78,14 +101,36 @@ export function createLeaksController(allHands) {
     if (liveMount) render(liveMount);
   }
 
+  // Luck for a hand no built-in detector picked out (one an AI rule found) is worked out when
+  // first needed; those are few.
+  function luckFor(h) {
+    if (!luckById.has(h.id)) luckById.set(h.id, h.streets ? allInLuck(h) : NO_LUCK);
+    return luckById.get(h.id) || NO_LUCK;
+  }
+  function trackedDetectors() {
+    return aiStore.detectors().map(d => aiDetector(d.id, d.rule));
+  }
+  function allDetectors() {
+    return [...DETECTORS, ...trackedDetectors()];
+  }
+
   function leaksFor() {
     // Targets only make sense for one format; the blended view has none. They are part of the
     // key, so editing them on the Targets tab shows here.
     const targets = format === 'all' ? {} : effectiveTargets(format, targetStore.load());
-    const key = format + ':' + recentHands + ':' + JSON.stringify(targets);
+    const key =
+      format +
+      ':' +
+      recentHands +
+      ':' +
+      JSON.stringify(targets) +
+      ':' +
+      trackedDetectors()
+        .map(d => d.id)
+        .join(',');
     if (!cache.has(key)) {
       const hands = format === 'all' ? allHands : byFormat.get(format);
-      cache.set(key, findLeaks(hands, { recentHands, targets, luck: h => luckById.get(h.id) || NO_LUCK }));
+      cache.set(key, findLeaks(hands, { recentHands, targets, detectors: allDetectors(), luck: luckFor }));
     }
     return cache.get(key);
   }
@@ -116,7 +161,10 @@ export function createLeaksController(allHands) {
         l.detector.id +
         '">See the hands</button>'
       : '';
-    return see + pinButton(l.detector.id);
+    const untrack = l.detector.fromRule
+      ? ' <button class="filter-btn" data-leak-untrack="' + l.detector.id + '">Stop tracking</button>'
+      : '';
+    return see + pinButton(l.detector.id) + untrack;
   }
 
   // Pin a leak to the Focus panel (at most LEAK_CONFIG.maxFocus), or unpin it.
@@ -129,7 +177,8 @@ export function createLeaksController(allHands) {
 
   // How the pinned leaks went in the latest session and since each was pinned.
   function focusHtml(hands) {
-    const pins = focusStore.pins().filter(p => DETECTORS.some(d => d.id === p.id && d.costType === 'measured'));
+    const detectors = allDetectors();
+    const pins = focusStore.pins().filter(p => detectors.some(d => d.id === p.id && d.costType === 'measured'));
     if (!pins.length) {
       return (
         '<div class="panel"><h2>Focus</h2><div class="quiz-intro">Pick up to ' +
@@ -149,7 +198,7 @@ export function createLeaksController(allHands) {
       '<div class="panel"><h2>Focus</h2>' +
       pins
         .map(p => {
-          const d = DETECTORS.find(x => x.id === p.id);
+          const d = detectors.find(x => x.id === p.id);
           const since = handsSince(hands, p.at);
           return (
             '<div class="quiz-intro" style="margin-bottom:12px;"><b>' +
@@ -214,6 +263,114 @@ export function createLeaksController(allHands) {
         .join('') +
       '<div class="caveat">Ranked by recent cost per 100 hands times confidence (low 0.25, medium 0.6, high 1). ' +
       'Several leaks are tested at once, so some false alarms are expected: high confidence is not proof.</div></div>'
+    );
+  }
+
+  // A suggestion's rule measured on this format's hands, the same way as the built-in leaks.
+  const measureCache = new Map();
+  function measure(rule, hands) {
+    const id = ruleId(rule);
+    const key = format + ':' + recentHands + ':' + id;
+    if (!measureCache.has(key)) {
+      const r = findLeaks(hands, { recentHands, detectors: [aiDetector(id, rule)], luck: luckFor });
+      measureCache.set(key, r.all[0]);
+    }
+    return measureCache.get(key);
+  }
+
+  function verdict(l) {
+    if (l.n < LEAK_CONFIG.minSpots) {
+      return { holds: false, text: 'Not enough spots yet: ' + plural(l.n, 'spot') + ' in your hands.' };
+    }
+    const cost = l.costPer100 === null ? '' : signed(-l.costPer100) + ' per 100 hands';
+    if (l.costPer100 > 0 && (l.confidence.level === 'likely' || l.confidence.level === 'possible')) {
+      return {
+        holds: true,
+        text:
+          'Holds up: ' +
+          cost +
+          ' over ' +
+          plural(l.n, 'spot') +
+          ', ' +
+          CONFIDENCE_SHOWN_AS[l.confidence.level].toLowerCase() +
+          '.',
+      };
+    }
+    if (l.costPer100 > 0)
+      return { holds: false, text: 'Not proven: ' + cost + ' over ' + plural(l.n, 'spot') + ', could be chance.' };
+    return {
+      holds: false,
+      text: 'Doesn’t hold up: ' + cost + ' over ' + plural(l.n, 'spot') + ', break-even or better.',
+    };
+  }
+
+  // "Analyse biggest areas for improvement": the button, then the latest suggestions.
+  function analyseHtml(hands) {
+    if (!chatEnabled) return '';
+    const last = aiStore.load().last;
+    const suggestions = last ? readSuggestions(last.suggestions) : [];
+    const button =
+      '<button class="filter-btn active" data-leak-analyse' +
+      (analysing ? ' disabled' : '') +
+      '>' +
+      (analysing ? 'Analysing…' : 'Analyse biggest areas for improvement') +
+      '</button>' +
+      (analyseStatus
+        ? ' <span class="quiz-intro" style="margin:0 0 0 8px;">' + escapeHtml(analyseStatus) + '</span>'
+        : '');
+    const rows = suggestions
+      .map(s => {
+        const head = '<b>' + escapeHtml(s.title) + '</b><br>' + (s.why ? escapeHtml(s.why) + '<br>' : '');
+        if (s.kind === 'idea') {
+          return (
+            '<div class="quiz-intro" style="margin-bottom:14px;opacity:.85">' +
+            head +
+            '<i>Idea to study:</i> the app can’t measure this one, so it isn’t a proven leak.' +
+            (s.advice ? ' ' + escapeHtml(s.advice) : '') +
+            '</div>'
+          );
+        }
+        const l = measure(s.rule, hands);
+        const v = verdict(l);
+        const id = ruleId(s.rule);
+        const tracked = aiStore.isTracked(id);
+        return (
+          '<div class="quiz-intro" style="margin-bottom:14px;' +
+          (v.holds ? '' : 'opacity:.75') +
+          '">' +
+          head +
+          '<i>Checks:</i> ' +
+          escapeHtml(describeRule(s.rule)) +
+          '<br><b>' +
+          escapeHtml(v.text) +
+          '</b><br>' +
+          (tracked
+            ? '<button class="filter-btn active" data-leak-untrack="' + id + '">Stop tracking</button>'
+            : '<button class="filter-btn" data-leak-track="' + suggestions.indexOf(s) + '">Track this leak</button>') +
+          '</div>'
+        );
+      })
+      .join('');
+    return (
+      '<div class="panel"><h2>Find new leaks with Claude</h2><div class="quiz-intro">Sends your leak table, stats and ' +
+      'a sample of hands (opponents shown as Villain) to Claude, which suggests possible leaks. The app then checks ' +
+      'each one on <b>all</b> your hands in this format and works out its cost and confidence, the same way as the ' +
+      'leaks above. Track the ones that hold up: they join the ranking, the tables and the chart. Each analysis ' +
+      'costs money on the app’s Claude account, so it has a small daily limit.</div>' +
+      button +
+      (last
+        ? '<div class="quiz-intro" style="margin-top:14px;">Latest analysis: ' +
+          formatDateLabel(last.at.slice(0, 10).replace(/-/g, '/')) +
+          (last.format !== format
+            ? ' (asked about ' +
+              escapeHtml(FORMAT_NAMES[last.format] || 'all formats') +
+              ' hands; measured here on this format)'
+            : '') +
+          '.</div>' +
+          rows
+        : '') +
+      '<div class="caveat">Claude only suggests; the figures are the app’s own measurement. Several ideas are tested ' +
+      'at once, so expect some to look like leaks by chance.</div></div>'
     );
   }
 
@@ -380,7 +537,11 @@ export function createLeaksController(allHands) {
             (l.confidence.level === 'unproven' || l.confidence.level === 'collecting' ? ' style="opacity:.6"' : '') +
             '><td><b>' +
             l.detector.title +
-            '</b></td><td>' +
+            '</b>' +
+            (l.detector.fromRule
+              ? ' <span class="tag" title="Suggested by Claude, measured by the app">AI</span>'
+              : '') +
+            '</td><td>' +
             CONFIDENCE_LABELS[l.confidence.level] +
             '</td><td class="mono">' +
             l.n +
@@ -494,6 +655,7 @@ export function createLeaksController(allHands) {
       biggestCostHtml(leaks) +
       '</div>' +
       progressHtml(leaks, Math.max(300, Math.min(1100, (mount.clientWidth || 960) - 40))) +
+      analyseHtml(hands) +
       allLeaksHtml(leaks, hands.length) +
       frequencyHtml(leaks) +
       '<div id="leak-hands"></div>';
@@ -519,6 +681,42 @@ export function createLeaksController(allHands) {
           shownLines = new Set([...mount.querySelectorAll('[data-leak-line].active')].map(x => x.dataset.leakLine));
         if (shownLines.has(id)) shownLines.delete(id);
         else shownLines.add(id);
+        render(mount);
+      }),
+    );
+    const analyseBtn = mount.querySelector('[data-leak-analyse]');
+    if (analyseBtn) {
+      analyseBtn.addEventListener('click', async () => {
+        if (analysing) return;
+        if (authEnabled && !accessToken()) return login();
+        analysing = true;
+        analyseStatus = 'Claude is reading your hands. This takes up to half a minute.';
+        render(mount);
+        const formatName = format === 'all' ? 'All formats (blended)' : FORMAT_NAMES[format];
+        const res = await requestAnalysis(analysisContext(leaks, hands, { formatName }));
+        analysing = false;
+        if (res.error) analyseStatus = res.error;
+        else {
+          aiStore.saveLast(format, readSuggestions(res.suggestions));
+          analyseStatus =
+            res.remainingToday === undefined
+              ? ''
+              : res.remainingToday + (res.remainingToday === 1 ? ' analysis' : ' analyses') + ' left today.';
+        }
+        if (liveMount) render(liveMount);
+      });
+    }
+    mount.querySelectorAll('[data-leak-track]').forEach(b =>
+      b.addEventListener('click', () => {
+        const s = readSuggestions(aiStore.load().last.suggestions)[Number(b.dataset.leakTrack)];
+        if (s && s.rule) aiStore.track(s.rule);
+        render(mount);
+      }),
+    );
+    mount.querySelectorAll('[data-leak-untrack]').forEach(b =>
+      b.addEventListener('click', () => {
+        aiStore.untrack(b.dataset.leakUntrack);
+        if (focusStore.isPinned(b.dataset.leakUntrack)) focusStore.unpin(b.dataset.leakUntrack);
         render(mount);
       }),
     );

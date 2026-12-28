@@ -154,6 +154,13 @@ infrastructure-as-code for hosting.
   day you played, showing the luck-adjusted result per 100 hands over your last 1,000
   hands, with the number of spots behind it in the tooltip and table, and a dashed line
   where you pinned a leak.
+  **Analyse biggest areas for improvement** (when the AI chat is set up, signed in) sends
+  your leak table, stats and a sample of hands, opponents shown as Villain, to Claude
+  through the app's own API, and gets back possible new leaks, each written as a rule.
+  The app checks every rule on all your hands in that format and shows its cost and
+  confidence; you choose which to track, and tracked ones join the ranking, tables and
+  chart. Ideas the app can't measure (bet sizing, reads) are marked as ideas to study.
+  It has a small daily limit, since each run costs money on the API account.
 - **Discuss with Claude (optional):** when the site is set up for it (see
   `infra/README.md`), a **Discuss with Claude** button next to every Copy for Claude
   button opens a chat about that hand inside the app. You need to be signed in; free

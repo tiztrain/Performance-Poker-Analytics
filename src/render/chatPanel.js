@@ -129,3 +129,22 @@ export function openChat({ context, title }) {
     draw();
   });
 }
+
+// The "Analyse biggest areas for improvement" request (Leaks page): the same chat API, with
+// mode 'analyse'. Returns { suggestions, remainingToday } or { error }.
+export async function requestAnalysis(context) {
+  const token = accessToken();
+  if (!token) return { error: 'Sign in to analyse your hands.', signIn: true };
+  try {
+    const res = await fetch(API.replace(/\/$/, '') + '/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ mode: 'analyse', context }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: data.error || 'The analysis failed (' + res.status + '). Try again later.' };
+    return data;
+  } catch {
+    return { error: 'Couldn’t reach the analysis service. Check your connection and try again.' };
+  }
+}
