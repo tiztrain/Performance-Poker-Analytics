@@ -588,3 +588,7 @@ Choices made while building without the owner present. Each can be changed; say 
   first run showed 5 and 6 spots over 4,277 regular hands. Now any preflop decision of Hero's can match;
   `raisesBefore` counts every raise before it, Hero's own included (facing a 3-bet = 2), and `heroBetFirst` works
   preflop too (Hero opened or 3-bet earlier).
+- **Leaks: recent window bigger than the format (2026-12-29).** A recent window at least as big as the format's hands
+  (for example 5,000 picked in the blended view, then Regular with 4,277) left nothing earlier to compare with, so every
+  trend said "Too few to compare". Such a window now counts as All hands, the buttons larger than the format are
+  hidden, and the trend says "No earlier hands" when there is nothing to compare with.
