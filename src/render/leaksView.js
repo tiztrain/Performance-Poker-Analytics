@@ -35,7 +35,10 @@ const signed = (x, digits = 1) => (x === null ? '–' : (x > 0 ? '+' : '') + x.t
 const FORMAT_NAMES = { regular: 'Regular', turbo: 'Turbo', hyper: 'Hyper', satellite: 'Satellite' };
 const NO_LUCK = { chips: 0, adjusted: false };
 const TREND_WORDS = { improving: 'Improving', worse: 'Getting worse', noChange: 'No clear change' };
-const trendText = l => (l.trend ? TREND_WORDS[l.trend] : 'Too few to compare');
+// No trend either because every hand is in the recent window (nothing earlier to compare with) or
+// because one of the two windows has too few spots.
+const trendText = l =>
+  l.trend ? TREND_WORDS[l.trend] : l.beforeCostPer100 === null ? 'No earlier hands' : 'Too few to compare';
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 // One colour per measured leak, fixed by its place in the detector list, so a leak keeps its colour
 // whichever lines are shown. The dataviz categorical palette's dark steps, checked with its
@@ -74,6 +77,9 @@ export function createLeaksController(allHands) {
   // the user picks the labelled "All formats" view.
   let format = present.slice().sort((a, b) => byFormat.get(b).length - byFormat.get(a).length)[0] || 'all';
   let recentHands = LEAK_CONFIG.recentHands;
+  const formatHands = () => (format === 'all' ? allHands : byFormat.get(format));
+  // The recent window in use: a window at least as big as this format's hands is all of them.
+  const effectiveRecent = () => (recentHands >= formatHands().length ? 0 : recentHands);
   let openLeak = null;
   let luckById = null; // hand ID -> all-in luck, once worked out
   let working = false;
@@ -121,7 +127,7 @@ export function createLeaksController(allHands) {
     const key =
       format +
       ':' +
-      recentHands +
+      effectiveRecent() +
       ':' +
       JSON.stringify(targets) +
       ':' +
@@ -130,7 +136,10 @@ export function createLeaksController(allHands) {
         .join(',');
     if (!cache.has(key)) {
       const hands = format === 'all' ? allHands : byFormat.get(format);
-      cache.set(key, findLeaks(hands, { recentHands, targets, detectors: allDetectors(), luck: luckFor }));
+      cache.set(
+        key,
+        findLeaks(hands, { recentHands: effectiveRecent(), targets, detectors: allDetectors(), luck: luckFor }),
+      );
     }
     return cache.get(key);
   }
@@ -145,10 +154,13 @@ export function createLeaksController(allHands) {
         .join('') +
       (present.length > 1 ? btn('data-leak-format', 'all', 'All formats (blended)', format === 'all') : '') +
       '</div><div class="filter-row"><span class="quiz-intro" style="margin:0 6px 0 0;">Recent cost from the last</span>' +
+      // A window as big as the format's hands is the same as "All hands", which leaves nothing
+      // earlier to compare with, so those choices are left out.
       LEAK_CONFIG.recentChoices
-        .map(n => btn('data-leak-recent', n, n.toLocaleString() + ' hands', recentHands === n))
+        .filter(n => n < formatHands().length)
+        .map(n => btn('data-leak-recent', n, n.toLocaleString() + ' hands', effectiveRecent() === n))
         .join('') +
-      btn('data-leak-recent', 0, 'All hands', recentHands === 0) +
+      btn('data-leak-recent', 0, 'All hands', effectiveRecent() === 0) +
       '</div>'
     );
   }
@@ -270,9 +282,9 @@ export function createLeaksController(allHands) {
   const measureCache = new Map();
   function measure(rule, hands) {
     const id = ruleId(rule);
-    const key = format + ':' + recentHands + ':' + id;
+    const key = format + ':' + effectiveRecent() + ':' + id;
     if (!measureCache.has(key)) {
-      const r = findLeaks(hands, { recentHands, detectors: [aiDetector(id, rule)], luck: luckFor });
+      const r = findLeaks(hands, { recentHands: effectiveRecent(), detectors: [aiDetector(id, rule)], luck: luckFor });
       measureCache.set(key, r.all[0]);
     }
     return measureCache.get(key);
