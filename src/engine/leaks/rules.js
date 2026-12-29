@@ -11,7 +11,9 @@
 //     action: 'call' | 'raise' | 'bet' | 'continue' (call, bet or raise)
 //     // all of these are optional; a rule matches when every one it gives holds
 //     positions: ['BTN', 'CO', ...]           Hero's seat (labels from engine/positions.js)
-//     raisesBefore: { min, max }              preflop only: raises before Hero acts (0 = unopened)
+//     raisesBefore: { min, max }              preflop only: raises before this action of Hero's, Hero's
+//                                             own included (0 = unopened, 1 = facing an open, 2 = facing
+//                                             a 3-bet, whether Hero opened or not)
 //     facingBet: true | false                 postflop only: someone bet or raised before Hero
 //     cards: { pair, suited, minHigh, maxHigh, minLow, maxLow }   hole cards, ranks 2-14
 //     made: ['noPair', 'topPair', 'otherPair', 'twoPairPlus']     postflop only: Hero's made hand
@@ -20,8 +22,8 @@
 //     stackBB: { min, max }                   Hero's stack at the start of the hand, in big blinds
 //     players: 'headsUp' | 'multiway'         players still in when Hero acts
 //     heroRaisedPreflop: true | false         postflop only: Hero made the last preflop raise
-//     heroBetFirst: true | false              postflop only: Hero bet or raised earlier on this street,
-//                                             so the bet faced is a raise of Hero's bet
+//     heroBetFirst: true | false              Hero bet or raised earlier on this street, so the bet faced
+//                                             is a raise of Hero's (preflop: Hero opened or 3-bet)
 //     heroBetShare: { min, max }              postflop only: that bet of Hero's, as a share of the pot
 //   }
 //
@@ -111,7 +113,7 @@ export function validateRule(raw) {
   ['facingBet', 'heroRaisedPreflop', 'heroBetFirst'].forEach(k => {
     if (raw[k] === undefined) return;
     if (typeof raw[k] !== 'boolean') errors.push(k + ' must be true or false.');
-    if (preflop) errors.push(k + ' is for postflop rules.');
+    if (preflop && k !== 'heroBetFirst') errors.push(k + ' is for postflop rules.');
   });
   if (raw.made !== undefined) {
     if (!Array.isArray(raw.made) || !raw.made.length || raw.made.some(m => !MADE_HANDS.includes(m))) {
@@ -231,7 +233,7 @@ function situationMatches(rule, hand, street, index) {
   if (!inRange(hand.heroStartBB, rule.stackBB)) return false;
   const acts = hand.streets[street];
   if (street === 'preflop') {
-    if (acts.slice(0, index).some(a => a.player === 'Hero' && a.action !== 'post')) return false; // first decision only
+    // Any of Hero's preflop decisions, not only the first, so "opened, then called a 3-bet" counts.
     const raises = acts.slice(0, index).filter(a => a.action === 'raise').length;
     if (!inRange(raises, rule.raisesBefore)) return false;
   } else {
@@ -240,11 +242,11 @@ function situationMatches(rule, hand, street, index) {
     if (rule.heroRaisedPreflop !== undefined && (lastPreflopRaiser(hand) === 'Hero') !== rule.heroRaisedPreflop) {
       return false;
     }
-    if (rule.heroBetFirst !== undefined || rule.heroBetShare) {
-      const mine = heroBetShareBefore(hand, street, index);
-      if (rule.heroBetFirst !== undefined && (mine !== null) !== rule.heroBetFirst) return false;
-      if (rule.heroBetShare && !inRange(mine, rule.heroBetShare)) return false;
-    }
+  }
+  if (rule.heroBetFirst !== undefined || rule.heroBetShare) {
+    const mine = heroBetShareBefore(hand, street, index);
+    if (rule.heroBetFirst !== undefined && (mine !== null) !== rule.heroBetFirst) return false;
+    if (rule.heroBetShare && !inRange(mine, rule.heroBetShare)) return false;
   }
   if (rule.betShare && !inRange(betShareFaced(hand, street, index), rule.betShare)) return false;
   if (rule.toCallBB && !inRange(hand.bb > 0 ? heroToCall(hand, street, index) / hand.bb : null, rule.toCallBB)) {
@@ -352,12 +354,14 @@ export function describeRule(rule) {
   if (rule.toCallBB) parts.push('with ' + rangeText(rule.toCallBB, 'bb') + ' to call');
   if (rule.stackBB) parts.push('with a starting stack of ' + rangeText(rule.stackBB, 'bb'));
   if (rule.players) parts.push(rule.players === 'headsUp' ? 'heads-up' : 'multiway');
-  if (rule.heroBetFirst === true || rule.heroBetShare) {
+  if (rule.street === 'preflop' && rule.heroBetFirst !== undefined) {
+    parts.push(rule.heroBetFirst ? 'after you raised first' : 'when you hadn’t raised yet');
+  } else if (rule.heroBetFirst === true || rule.heroBetShare) {
     parts.push(
       'after you bet' + (rule.heroBetShare ? ' ' + rangeText(rule.heroBetShare) + '× the pot' : '') + ' on that street',
     );
   }
-  if (rule.heroBetFirst === false) parts.push('when you hadn’t bet on that street');
+  if (rule.street !== 'preflop' && rule.heroBetFirst === false) parts.push('when you hadn’t bet on that street');
   if (rule.heroRaisedPreflop !== undefined)
     parts.push(rule.heroRaisedPreflop ? 'after you raised preflop' : 'when you didn’t make the last preflop raise');
   return parts.join(', ') + '.';

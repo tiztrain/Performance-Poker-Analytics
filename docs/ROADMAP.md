@@ -583,3 +583,8 @@ Choices made while building without the owner present. Each can be changed; say 
   river calls with a pair and showed a profit. Rules gained `heroBetFirst` and `heroBetShare` (Hero's own earlier bet
   on the street and its size), and the prompt now tells Claude the rule must match the title exactly or be an idea,
   and that the sample is weighted to big losses, so a few big losing pots don't make a leak.
+- **Analyse: every preflop decision counts (2026-12-29).** Preflop rules used to look only at Hero's first decision,
+  so "calling a 3-bet" missed every hand where Hero opened and then called the 3-bet (the common case), and the owner's
+  first run showed 5 and 6 spots over 4,277 regular hands. Now any preflop decision of Hero's can match;
+  `raisesBefore` counts every raise before it, Hero's own included (facing a 3-bet = 2), and `heroBetFirst` works
+  preflop too (Hero opened or 3-bet earlier).

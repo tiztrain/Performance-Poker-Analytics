@@ -163,8 +163,29 @@ describe('heroBetFirst and heroBetShare', () => {
     expect(noBet.find(hand('Ks 7d', facingFirst))).not.toBe(null);
   });
 
-  it('describes it, and is postflop only', () => {
+  it('describes it, and the bet size is postflop only', () => {
     expect(describeRule(rule)).toMatch(/after you bet at most 0.3× the pot on that street/);
-    expect(validateRule({ ...base, heroBetFirst: true }).rule).toBe(null);
+    expect(validateRule({ ...base, heroBetShare: { max: 0.3 } }).rule).toBe(null);
+  });
+});
+
+describe('later preflop decisions', () => {
+  // Hero opens, p4 3-bets, Hero calls: Hero's second preflop decision.
+  const openCall3bet = [
+    'Hero: raises 300 to 500',
+    'p4: raises 1,000 to 1,500',
+    'p1: folds',
+    'p2: folds',
+    'Hero: calls 1,000',
+  ];
+  const rule = { ...base, raisesBefore: { min: 2, max: 2 }, cards: { pair: false, suited: false } };
+  it('counts calling a 3-bet after opening, with Hero’s open among the raises', () => {
+    const d = ruleDetector('ai-3bet', validateRule(rule).rule);
+    expect(d.find(hand('Qd Jc', openCall3bet))).toEqual({ street: 'preflop', index: 6 });
+    const opened = ruleDetector('ai-opened', validateRule({ ...rule, heroBetFirst: true }).rule);
+    expect(opened.find(hand('Qd Jc', openCall3bet))).not.toBe(null);
+    const cold = ruleDetector('ai-cold', validateRule({ ...rule, heroBetFirst: false }).rule);
+    expect(cold.find(hand('Qd Jc', openCall3bet))).toBe(null);
+    expect(describeRule({ ...rule, heroBetFirst: true })).toMatch(/facing a 3-bet, .*after you raised first/);
   });
 });
