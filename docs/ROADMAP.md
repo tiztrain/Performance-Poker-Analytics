@@ -578,3 +578,8 @@ Choices made while building without the owner present. Each can be changed; say 
   preflop action, postflop only facing a bet), because the cost is measured against folding; anything else is an idea
   to study. The latest analysis and the tracked rules are saved under `aiLeaks.v1` and synced. The request has to
   finish inside API Gateway's 30 seconds; if it times out, the next step is to run it in the background and poll.
+- **Analyse: rules must match their description (2026-12-29).** The owner's first run showed a suggestion about
+  calling river raises after a small bet of Hero's, measured with a rule that left out the small bet, so it measured all
+  river calls with a pair and showed a profit. Rules gained `heroBetFirst` and `heroBetShare` (Hero's own earlier bet
+  on the street and its size), and the prompt now tells Claude the rule must match the title exactly or be an idea,
+  and that the sample is weighted to big losses, so a few big losing pots don't make a leak.

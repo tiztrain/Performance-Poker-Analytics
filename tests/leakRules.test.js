@@ -116,3 +116,55 @@ describe('describeRule', () => {
     );
   });
 });
+
+describe('heroBetFirst and heroBetShare', () => {
+  // Hero bets the river, Villain raises, Hero calls: "calling a raise after a small bet".
+  const pre = ['p4: raises 400 to 600', 'p1: folds', 'p2: folds', 'Hero: calls 600'];
+  const board = [
+    '*** FLOP *** [Kc 9d 2h]',
+    'Hero: checks',
+    'p4: checks',
+    '*** TURN *** [Kc 9d 2h] [5s]',
+    'Hero: checks',
+    'p4: checks',
+  ];
+  const river = heroBet => [
+    ...pre,
+    ...board,
+    '*** RIVER *** [Kc 9d 2h 5s] [3c]',
+    `Hero: bets ${heroBet}`,
+    'p4: raises 3,000 to 3,000',
+    'Hero: calls ' + (3000 - heroBet),
+  ];
+  const rule = {
+    ...base,
+    street: 'river',
+    facingBet: true,
+    heroBetShare: { max: 0.3 },
+    made: ['topPair'],
+  };
+  it('matches a call of a raise only after Hero’s own small bet', () => {
+    const d = ruleDetector('ai-small-bet', validateRule(rule).rule);
+    expect(d.find(hand('Ks 7d', river(300)))).toEqual({ street: 'river', index: 2 }); // 300 into 1450
+    expect(d.find(hand('Ks 7d', river(1000)))).toBe(null); // a big bet
+    const facingFirst = [
+      ...pre,
+      ...board,
+      '*** RIVER *** [Kc 9d 2h 5s] [3c]',
+      'Hero: checks',
+      'p4: bets 1,000',
+      'Hero: calls 1,000',
+    ];
+    expect(d.find(hand('Ks 7d', facingFirst))).toBe(null); // no bet of Hero's first
+    const noBet = ruleDetector(
+      'ai-no-bet',
+      validateRule({ ...rule, heroBetShare: undefined, heroBetFirst: false }).rule,
+    );
+    expect(noBet.find(hand('Ks 7d', facingFirst))).not.toBe(null);
+  });
+
+  it('describes it, and is postflop only', () => {
+    expect(describeRule(rule)).toMatch(/after you bet at most 0.3× the pot on that street/);
+    expect(validateRule({ ...base, heroBetFirst: true }).rule).toBe(null);
+  });
+});
