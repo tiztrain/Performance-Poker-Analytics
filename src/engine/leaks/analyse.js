@@ -11,7 +11,8 @@ import { CONFIDENCE_SHOWN_AS } from './confidence.js';
 import { ruleDetector, validateRule } from './rules.js';
 
 export const ANALYSIS_CONFIG = { maxChars: 60000, lossHands: 20, otherHands: 10 };
-const SAMPLE_NOTE = 'Hands are a sample: your biggest losses where you put chips in, plus some spread over time.';
+const SAMPLE_NOTE =
+  'Hands are a sample, weighted to losses: the biggest losses where Hero put chips in, plus some spread over time.';
 
 const pctText = v => (v === null || v === undefined ? 'n/a' : Number(v).toFixed(1) + '%');
 const bbText = v => (v > 0 ? '+' : '') + v.toFixed(1) + 'bb';
